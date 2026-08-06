@@ -97,7 +97,7 @@ namespace VRise.Radar.Drawing.Overlays
             await lootChestsDrawerer.DrawAsync();
             await fishNodesDrawerer.DrawAsync();
             await dungeonsDrawerer.DrawAsync();
-            // await playersDrawerer.DrawAsync(); // 暫時隱藏其他玩家（座標錯誤）
+            await playersDrawerer.DrawAsync();
 
             await overlaySettings.EndDraw();
         }

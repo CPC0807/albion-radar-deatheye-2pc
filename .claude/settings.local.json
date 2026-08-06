@@ -60,7 +60,14 @@
       "Read(//c/temp/**)",
       "Bash(dotnet run *)",
       "WebFetch(domain:raw.githubusercontent.com)",
-      "WebFetch(domain:github.com)"
+      "WebFetch(domain:github.com)",
+      "Bash(rtk curl *)",
+      "Bash(grep -nA 25 \"readCompressedInt32\\\\|readCompressedInt64\\\\|readCompressedUint32\\\\b\")",
+      "Bash(rtk read *)",
+      "Bash(rtk gh *)",
+      "Bash(gh api *)",
+      "Bash(py --version)",
+      "Bash(python -c ' *)"
     ],
     "deny": [],
     "ask": []

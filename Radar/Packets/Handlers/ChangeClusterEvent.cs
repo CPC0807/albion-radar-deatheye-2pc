@@ -1,5 +1,6 @@
 ﻿using System;
 using VRise.Protocol;
+using VRise.Radar.Packets.Photon;
 using Albion.Network;
 using System.Collections.Generic;
 using System.IO;
@@ -14,11 +15,49 @@ namespace VRise.Radar.Packets.Handlers
 
         public ChangeClusterEvent(Dictionary<byte, object> parameters) : base(parameters)
         {
-            LocationId = parameters[offsets[0]] as string;
+            LocationId = ExtractLocationId(parameters, offsets[0]);
             Type = parameters.ContainsKey(offsets[1]) ? parameters[offsets[1]] as string : "NULL";
             DynamicClusterData = parameters.ContainsKey(offsets[2]) && parameters[offsets[2]] is byte[]
                 ? ReadClusterData(parameters[offsets[2]] as byte[])
                 : null;
+
+#if DEBUG
+            Console.WriteLine($"[ChangeCluster] LocationId='{LocationId ?? "<null>"}' Type='{Type}' rawKey{offsets[0]}Type={(parameters.ContainsKey(offsets[0]) ? parameters[offsets[0]]?.GetType().Name ?? "null" : "<missing>")}");
+#endif
+        }
+
+        // Protocol 18 may box the cluster id as string, numeric (Int16/Int32/Int64), or byte[].
+        // Accept any of these, then fall back to the recursive ExtractLocation helper
+        // (same pattern as JoinResponseOperation). Null-return keeps clusterList lookup
+        // miss behavior intact at the handler layer.
+        private static string ExtractLocationId(Dictionary<byte, object> parameters, byte key)
+        {
+            if (parameters.TryGetValue(key, out var raw) && raw != null)
+            {
+                if (raw is string s && !string.IsNullOrWhiteSpace(s)) return s;
+                if (raw is short i16) return i16.ToString();
+                if (raw is ushort u16) return u16.ToString();
+                if (raw is int i32) return i32.ToString();
+                if (raw is uint u32) return u32.ToString();
+                if (raw is long i64) return i64.ToString();
+                if (raw is ulong u64) return u64.ToString();
+                if (raw is byte b) return b.ToString();
+                if (raw is sbyte sb) return sb.ToString();
+                if (raw is byte[] bytes)
+                {
+                    try
+                    {
+                        var text = System.Text.Encoding.UTF8.GetString(bytes).Trim('\0', ' ');
+                        if (!string.IsNullOrWhiteSpace(text)) return text;
+                    }
+                    catch { }
+                }
+            }
+
+            var fallback = PhotonProtocolHelper.ExtractLocation(parameters, key);
+            if (!string.IsNullOrEmpty(fallback)) return fallback;
+
+            return null;
         }
 
         public string LocationId { get; }

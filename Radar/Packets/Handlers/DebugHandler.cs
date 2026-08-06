@@ -16,7 +16,7 @@ namespace VRise.Radar.Packets.Handlers
         {
             try
             {
-                eventLogFile = new StreamWriter("event_structures.txt", false) { AutoFlush = true };
+                //eventLogFile = new StreamWriter("event_structures.txt", false) { AutoFlush = true };
                 eventLogFile.WriteLine($"=== DebugHandler Initialized at {DateTime.Now:yyyy-MM-dd HH:mm:ss} ===");
                 eventLogFile.WriteLine("Waiting for Albion Online packets...\n");
                 Console.WriteLine("[DebugHandler] Initialized - logging to event_structures.txt");
@@ -29,36 +29,7 @@ namespace VRise.Radar.Packets.Handlers
 
         protected override Task OnHandleAsync(object packet)
         {
-            // just for debugging, i will not remove this
-
-            // 診斷：確認 DebugHandler 是否被調用
-            Console.WriteLine($"[DebugHandler] OnHandleAsync called - packet type: {packet?.GetType().Name ?? "null"}");
-
-            if (packet is ResponsePacket response)
-            {
-                // Use safe type conversion with endianness normalization
-                if (PhotonProtocolHelper.TryGetOperationCode(response.Parameters, out var opCode))
-                {
-                    Console.WriteLine($"[DebugHandler] Response: OpCode={opCode}");
-                }
-                else
-                {
-                    Console.WriteLine("[DebugHandler] Response: No valid OpCode (253) found");
-                }
-            }
-            else if (packet is RequestPacket request)
-            {
-                // Use safe type conversion with endianness normalization
-                if (PhotonProtocolHelper.TryGetOperationCode(request.Parameters, out var opCode))
-                {
-                    Console.WriteLine($"[DebugHandler] Request: OpCode={opCode}");
-                }
-                else
-                {
-                    Console.WriteLine("[DebugHandler] Request: No valid OpCode (253) found");
-                }
-            }
-            else if (packet is EventPacket @event)
+            if (packet is EventPacket @event)
             {
                 // Use safe type conversion with endianness normalization
                 if (!PhotonProtocolHelper.TryGetEventCode(@event.Parameters, out var eventCode))

@@ -68,14 +68,14 @@ namespace VRise.Radar.Utility
 
         private static readonly IReadOnlyList<AnchorMob> AnchorMobs = new[]
         {
-            new AnchorMob("T3_MOB_TR_HERETIC_MAGE_BOSS", 0, "Early tracking boss"),
-            new AnchorMob("T4_MOB_TR_HERETIC_SHADOWMASK_SUMMON", 3, "Early summon"),
-            new AnchorMob("T4_MOB_TR_SILVER_KEEPER_EARTHDAUGHTER_BOSS", 9, "Early keeper boss"),
-            new AnchorMob("T5_MOB_TREASURE_BEAR", 402, "Early harvestable mob"),
-            new AnchorMob("T7_MOB_ROAMING_HERETIC_THIEF", 1000, "Mid roaming mob"),
-            new AnchorMob("T8_MOB_UNDEAD_SPECIAL_PULLER_VETERAN", 2000, "Late-mid veteran mob"),
-            new AnchorMob("T5_MOB_MD_UNDEAD_SKELETON_MELEE", 3000, "Dungeon mob"),
-            new AnchorMob("T5_MOB_RD_MORGANA_GIANT", 4000, "Roads mob"),
+            new AnchorMob("T3_MOB_TR_HERETIC_MAGE_BOSS", 22, "Early tracking boss"),
+            new AnchorMob("T4_MOB_TR_HERETIC_SHADOWMASK_SUMMON", 25, "Early summon"),
+            new AnchorMob("T4_MOB_TR_SILVER_KEEPER_EARTHDAUGHTER_BOSS", 31, "Early keeper boss"),
+            new AnchorMob("T5_MOB_TREASURE_BEAR", 424, "Early harvestable mob"),
+            new AnchorMob("T7_MOB_ROAMING_HERETIC_THIEF", 1038, "Mid roaming mob"),
+            new AnchorMob("T8_MOB_UNDEAD_SPECIAL_PULLER_VETERAN", 2400, "Late-mid veteran mob"),
+            new AnchorMob("T5_MOB_MD_UNDEAD_SKELETON_MELEE", 3464, "Dungeon mob"),
+            new AnchorMob("T5_MOB_RD_MORGANA_GIANT", 4464, "Roads mob"),
         };
 
         public static MobOffsetDetectionResult DetectOffset(List<MobInfo> mobInfos)

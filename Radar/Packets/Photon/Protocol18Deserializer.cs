@@ -77,8 +77,23 @@ namespace VRise.Radar.Packets.Photon
             {
                 byte key = (byte)stream.ReadByte();
                 byte typeCode = (byte)stream.ReadByte();
-                object value = Deserialize(stream, typeCode);
-                parameters[key] = value;
+                // Match upstream (albiondata-client) tolerance: if one value is truncated
+                // (nested typed arrays with incomplete data, unknown type codes consuming
+                // the rest of the buffer, etc.), keep the params we already decoded instead
+                // of throwing away the whole event. The handler can decide whether the
+                // partial table is usable via its ContainsKey checks.
+                try
+                {
+                    parameters[key] = Deserialize(stream, typeCode);
+                }
+                catch (EndOfStreamException)
+                {
+                    break;
+                }
+                catch (InvalidDataException)
+                {
+                    break;
+                }
             }
 
             return parameters;
@@ -425,49 +440,17 @@ namespace VRise.Radar.Packets.Photon
             return result;
         }
 
-        // Protocol 18 compressed int: first byte packs [cont(0x80)|sign(0x40)|6 value bits],
-        // subsequent bytes pack [cont(0x80)|7 value bits]. Result = accumulated × sign.
-        // This is NOT standard LEB128+zigzag; matches albiondata-client/readCompressedInt32.
         private static int ReadCompressedInt32(Stream stream)
         {
-            int result = 0;
-            int shift = 0;
-            int sign = 1;
-
-            while (true)
-            {
-                int read = stream.ReadByte();
-                if (read < 0)
-                    throw new EndOfStreamException("Protocol18 varint truncated (ReadCompressedInt32)");
-
-                byte b = (byte)read;
-
-                if (shift == 0)
-                {
-                    if ((b & 0x40) != 0) sign = -1;
-                    result |= (b & 0x3F);
-                    shift = 6;
-                }
-                else
-                {
-                    result |= (b & 0x7F) << shift;
-                    shift += 7;
-                    if (shift >= 35)
-                        throw new InvalidDataException("Protocol18 varint overflow (ReadCompressedInt32)");
-                }
-
-                if ((b & 0x80) == 0)
-                    break;
-            }
-
-            return result * sign;
+            uint value = ReadCount(stream);
+            // Zig-zag decode: (n >> 1) ^ -(n & 1)
+            return (int)((value >> 1) ^ (-(int)(value & 1)));
         }
 
         private static long ReadCompressedInt64(Stream stream)
         {
-            long result = 0;
+            ulong result = 0;
             int shift = 0;
-            int sign = 1;
 
             while (true)
             {
@@ -476,26 +459,18 @@ namespace VRise.Radar.Packets.Photon
                     throw new EndOfStreamException("Protocol18 varint truncated (ReadCompressedInt64)");
 
                 byte b = (byte)read;
-
-                if (shift == 0)
-                {
-                    if ((b & 0x40) != 0) sign = -1;
-                    result |= (long)(b & 0x3F);
-                    shift = 6;
-                }
-                else
-                {
-                    result |= (long)(b & 0x7F) << shift;
-                    shift += 7;
-                    if (shift >= 70)
-                        throw new InvalidDataException("Protocol18 varint overflow (ReadCompressedInt64)");
-                }
+                result |= (ulong)(b & 0x7F) << shift;
 
                 if ((b & 0x80) == 0)
                     break;
+
+                shift += 7;
+                if (shift >= 70)
+                    throw new InvalidDataException("Protocol18 varint overflow (ReadCompressedInt64)");
             }
 
-            return result * sign;
+            // Zig-zag decode
+            return (long)((result >> 1) ^ (ulong)(-(long)(result & 1)));
         }
     }
 }

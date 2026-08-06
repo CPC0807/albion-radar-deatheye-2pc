@@ -32,8 +32,13 @@ namespace VRise.Radar.Packets.Handlers
         protected override Task OnActionAsync(NewCharacterEvent value)
         {
             Vector2 pos = Vector2.Zero;
-            
-            if (playerHandler.XorCode != null && value.EncryptedPosition != null)
+
+            // Protocol 18: 優先使用未加密的 Single[2] 座標
+            if (value.UnencryptedPosition != Vector2.Zero)
+            {
+                pos = value.UnencryptedPosition;
+            }
+            else if (playerHandler.XorCode != null && value.EncryptedPosition != null)
             {
                 var coords = playerHandler.Decrypt(value.EncryptedPosition);
                 pos = new Vector2(coords[1], coords[0]);
@@ -42,6 +47,8 @@ namespace VRise.Radar.Packets.Handlers
             {
                 pos = value.Position;
             }
+
+            Console.WriteLine($"[NewCharacter] Id={value.Id} Name={value.Name} Pos=({pos.X:F2},{pos.Y:F2}) UnencPos=({value.UnencryptedPosition.X:F2},{value.UnencryptedPosition.Y:F2}) EncBytes={(value.EncryptedPosition != null ? System.BitConverter.ToString(value.EncryptedPosition) : "NULL")}");
             
             playerHandler.AddPlayer(value.Id, value.Name, value.Guild, value.Alliance, pos, value.Health, value.Faction, value.Equipments, value.Spells);
 

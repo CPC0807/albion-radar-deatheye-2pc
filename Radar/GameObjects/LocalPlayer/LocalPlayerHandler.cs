@@ -25,9 +25,20 @@ namespace VRise.Radar.GameObjects.LocalPlayer
         {
             lock (localPlayer)
             {
+                // Null/empty id means Protocol 18 didn't hand us a usable cluster id
+                // (either missing key or unrecognized type). Leaving DisplayName at
+                // its previous value beats clobbering it with null, and returning
+                // false prevents the caller from clearing entity state on a no-op.
+                if (string.IsNullOrEmpty(id))
+                {
+                    Console.WriteLine("[ChangeCluster] received null/empty id — ignoring");
+                    return false;
+                }
+
                 if (localPlayer.CurrentCluster.Id == id)
                     return false;
-                
+
+                Console.WriteLine($"[ChangeCluster] id='{id}' (prev='{localPlayer.CurrentCluster.Id ?? "<null>"}')");
                 localPlayer.CurrentCluster.Id = id;
 
                 // 先檢查是否是特殊副本（迷霧、修道院等）
@@ -57,7 +68,7 @@ namespace VRise.Radar.GameObjects.LocalPlayer
                 // 處理特殊副本（迷霧、修道院等）
                 if (isSpecialInstance)
                 {
-                    if (string.IsNullOrEmpty(temp[1]) || string.IsNullOrEmpty(temp[2]))
+                    if (temp.Length < 3 || string.IsNullOrEmpty(temp[1]) || string.IsNullOrEmpty(temp[2]))
                     {
                         localPlayer.CurrentCluster.Subtype = ClusterSubtype.Unknown;
                         localPlayer.CurrentCluster.LobbyID = string.Empty;
@@ -88,7 +99,7 @@ namespace VRise.Radar.GameObjects.LocalPlayer
                         }
                     }
 
-                    if (localPlayer.CurrentCluster.LobbyID != temp[2])
+                    if (temp.Length >= 3 && localPlayer.CurrentCluster.LobbyID != temp[2])
                     {
                         localPlayer.CurrentCluster.LobbyID = temp[2];
                         localPlayer.DynamicClusterData = dynamicClusterData;
