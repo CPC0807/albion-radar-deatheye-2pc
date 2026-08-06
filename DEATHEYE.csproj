@@ -261,6 +261,10 @@
     <Compile Include="Radar\Init.cs" />
     <Compile Include="Radar\Packets\Handlers\ChangeClusterEvent.cs" />
     <Compile Include="Radar\Packets\Handlers\ChangeClusterEventHandler.cs" />
+    <Compile Include="Radar\Packets\Handlers\GetClusterMapInfoEvent.cs" />
+    <Compile Include="Radar\Packets\Handlers\GetClusterMapInfoRequestHandler.cs" />
+    <Compile Include="Radar\Packets\Handlers\ClientPerformanceStatsEvent.cs" />
+    <Compile Include="Radar\Packets\Handlers\ClientPerformanceStatsRequestHandler.cs" />
     <Compile Include="Radar\Packets\Handlers\ChangeFlaggingFinishedEvent.cs" />
     <Compile Include="Radar\Packets\Handlers\ChangeFlaggingFinishedEventHandler.cs" />
     <Compile Include="Radar\Packets\Handlers\CharacterEquipmentChangedEvent.cs" />

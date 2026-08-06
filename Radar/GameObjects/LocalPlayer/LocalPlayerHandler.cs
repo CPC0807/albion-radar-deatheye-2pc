@@ -6,6 +6,7 @@ using System.Reflection;
 using VRise.Radar.Dependencies.Template;
 using VRise.Radar.Packets.Handlers;
 using VRise.Radar.Utility;
+using VRise.Tools;
 
 namespace VRise.Radar.GameObjects.LocalPlayer
 {
@@ -51,9 +52,10 @@ namespace VRise.Radar.GameObjects.LocalPlayer
                 }
 
                 // 如果不是特殊副本，從 clusters.json 讀取資訊
-                if (!isSpecialInstance && clusterList != null && clusterList.ContainsKey(id))
+                string resolvedKey = !isSpecialInstance ? ResolveClusterKey(id) : null;
+                if (resolvedKey != null)
                 {
-                    Cluster cluster = clusterList[id];
+                    Cluster cluster = clusterList[resolvedKey];
 
                     localPlayer.DynamicClusterData = null;
                     localPlayer.CurrentCluster.DisplayName = cluster.DisplayName;
@@ -63,6 +65,13 @@ namespace VRise.Radar.GameObjects.LocalPlayer
                 {
                     localPlayer.CurrentCluster.ClusterColor = ClusterColor.Unknown;
                     localPlayer.CurrentCluster.DisplayName = "Unknown";
+                    // Kept as a persistent log (not just Console) — this is the one signal
+                    // worth a permanent trail: if a real cluster id keeps showing up here,
+                    // it's a genuine gap in jsons/clusters.json (or a "TNL-" style id whose
+                    // prefix ResolveClusterKey doesn't try) worth backfilling from a fresher
+                    // ao-bin-dumps/cluster/world.json.
+                    ParseErrorLogger.LogWarning("LocalPlayerHandler.ChangeCluster",
+                        $"id='{id}' NOT FOUND in clusterList (count={clusterList?.Count.ToString() ?? "<null list>"})");
                 }
 
                 // 處理特殊副本（迷霧、修道院等）
@@ -114,6 +123,32 @@ namespace VRise.Radar.GameObjects.LocalPlayer
 
                 return true;
             }
+        }
+
+        // clusters.json mixes two key conventions: most Royal-Continent zones are a bare
+        // zero-padded 4-digit id ("0004", "0203"), but ~400 entries — the procedurally
+        // named road/Avalonian zones (e.g. "TNL-399" = "Setent-In-Qinsum") — use a "TNL-"
+        // prefix with NO leading zero on the number. opChangeCluster on the wire only ever
+        // sends the bare padded number either way, so a direct lookup misses every TNL-
+        // zone. Confirmed via live capture while walking a road route between two named
+        // cities: ids "0399"/"0405" arrived, and clusters.json only had "TNL-399" (the
+        // "0405" side isn't in this data dump at all — a genuine content gap, not a bug).
+        private string ResolveClusterKey(string id)
+        {
+            if (clusterList == null || string.IsNullOrEmpty(id))
+                return null;
+
+            if (clusterList.ContainsKey(id))
+                return id;
+
+            if (id.Length > 0 && id.All(char.IsDigit) && int.TryParse(id, out int numericId))
+            {
+                string tnlKey = "TNL-" + numericId;
+                if (clusterList.ContainsKey(tnlKey))
+                    return tnlKey;
+            }
+
+            return null;
         }
 
         private void UpdateChests()

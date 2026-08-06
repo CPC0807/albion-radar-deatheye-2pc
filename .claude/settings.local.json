@@ -67,7 +67,17 @@
       "Bash(rtk gh *)",
       "Bash(gh api *)",
       "Bash(py --version)",
-      "Bash(python -c ' *)"
+      "Bash(python -c ' *)",
+      "Bash(xargs grep -l -i \"Albion.Network\\\\|PhotonPackageParser\")",
+      "Bash(kill %1)",
+      "Bash(\"/c/Program Files/Microsoft Visual Studio/2022/Community/MSBuild/Current/Bin/MSBuild.exe\" DEATHEYE.sln /p:Configuration=Debug /p:Platform=AnyCPU /t:Build /v:minimal /nologo)",
+      "Bash(awk -F'[ :]' '/^=== 2026-08-06/{h=$3;m=$4;s=$5; if\\(h>15 || \\(h==15 && m>=5\\)\\) print}' bin/Debug/parse_errors.log)",
+      "Bash(python3 -c ' *)",
+      "PowerShell(cd \"C:\\\\test\\\\ubuntu\\\\shared\\\\code\\\\albion-radar-deatheye-2pc\"; $json = Get-Content jsons/clusters.json -Raw | ConvertFrom-Json; $keys = $json.PSObject.Properties.Name; Write-Output \"total: $\\($keys.Count\\)\"; $lens = $keys | ForEach-Object { $_.Length } | Group-Object | Sort-Object Name; $lens | ForEach-Object { \"len=$\\($_.Name\\) count=$\\($_.Count\\)\" }; $nonnum = $keys | Where-Object { $_ -notmatch '^\\\\d+$' }; Write-Output \"non-numeric count: $\\($nonnum.Count\\)\"; $nonnum | Select-Object -First 20)",
+      "PowerShell(cd \"C:\\\\test\\\\ubuntu\\\\shared\\\\code\\\\albion-radar-deatheye-2pc\"; $json = Get-Content jsons/clusters.json -Raw | ConvertFrom-Json; $keys = $json.PSObject.Properties.Name | Where-Object { $_ -match '^\\\\d+$' }; $leadingZero = $keys | Where-Object { $_.Length -gt 1 -and $_.StartsWith\\('0'\\) }; Write-Output \"numeric keys with leading zero: $\\($leadingZero.Count\\)\"; $leadingZero | Select-Object -First 20; Write-Output \"---7 digit sample---\"; \\($keys | Where-Object {$_.Length -eq 7}\\) | Select-Object -First 10)",
+      "PowerShell(cd \"C:\\\\test\\\\ubuntu\\\\shared\\\\code\\\\albion-radar-deatheye-2pc\"; $json = Get-Content jsons/clusters.json -Raw | ConvertFrom-Json; $keys = $json.PSObject.Properties.Name | Where-Object { $_ -match '^\\\\d+$' }; Write-Output \"total purely-numeric keys: $\\($keys.Count\\)\"; $lens = $keys | ForEach-Object { $_.Length } | Group-Object | Sort-Object Name; $lens | ForEach-Object { \"len=$\\($_.Name\\) count=$\\($_.Count\\)\" })",
+      "PowerShell(cd \"C:\\\\test\\\\ubuntu\\\\shared\\\\code\\\\albion-radar-deatheye-2pc\"; Add-Type -Path \"packages\\\\Albion.Network.5.0.1\\\\lib\\\\netstandard2.0\\\\Albion.Network.dll\"; $asm = [System.Reflection.Assembly]::LoadFrom\\(\"packages\\\\Albion.Network.5.0.1\\\\lib\\\\netstandard2.0\\\\Albion.Network.dll\"\\); foreach \\($n in @\\(\"EventPacketHandler`1\",\"ResponsePacketHandler`1\",\"PacketHandler`1\",\"EventPacket\",\"ResponsePacket\"\\)\\) { $t = $asm.GetType\\(\"Albion.Network.$n\"\\); if \\($t\\) { Write-Output \"== $n ==\"; Write-Output \"BaseType: $\\($t.BaseType\\)\"; $t.GetMethods\\([System.Reflection.BindingFlags]::Instance -bor [System.Reflection.BindingFlags]::Public -bor [System.Reflection.BindingFlags]::NonPublic -bor [System.Reflection.BindingFlags]::DeclaredOnly\\) | ForEach-Object { Write-Output \\(\"  \" + $_.ToString\\(\\)\\) } } })",
+      "PowerShell(cd \"C:\\\\test\\\\ubuntu\\\\shared\\\\code\\\\albion-radar-deatheye-2pc\"; $asm = [System.Reflection.Assembly]::LoadFrom\\(\\(Resolve-Path \"packages\\\\Albion.Network.5.0.1\\\\lib\\\\netstandard2.0\\\\Albion.Network.dll\"\\)\\); $types = $asm.GetTypes\\(\\); $types | Where-Object { $_.Name -match \"PacketHandler\" } | ForEach-Object { Write-Output \"== $\\($_.FullName\\) ==\"; Write-Output \"  BaseType: $\\($_.BaseType\\)\"; })"
     ],
     "deny": [],
     "ask": []

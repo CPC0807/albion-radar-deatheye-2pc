@@ -6,6 +6,8 @@
 	"MoveRequest": 22,
 	"NewCharacter": 29,
 	"ChangeCluster": 41,
+	"GetClusterMapInfo": 197,
+	"ClientPerformanceStats": 299,
 	"NewHarvestableList": 39,
 	"NewHarvestableObject": 40,
 	"HarvestableChangeState": 46,
@@ -22,5 +24,5 @@
 	"MistsPlayerJoinedInfo": 519,
 	"NewWispGate": 523,
 	"WispGateOpened": 524,
-	"KeySync": 598
+	"KeySync": 600
 }

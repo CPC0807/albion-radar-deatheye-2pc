@@ -268,7 +268,10 @@ namespace VRise.Radar.Packets.Photon
             else if (msgType == MsgResponse)
             {
                 if (data.Length < 3)
+                {
+                    ParseErrorLogger.LogWarning("PhotonParser.Response", $"dropped: len={data.Length} < 3");
                     return;
+                }
 
                 byte envelopeByte = data[0];
 
@@ -364,7 +367,12 @@ namespace VRise.Radar.Packets.Photon
                     typeName += $"[{arr.Length}]";
                 parts.Add($"{kvp.Key}:{typeName}");
             }
-            Console.WriteLine($"[PhotonParser] First {kind} code={code} params: {string.Join(", ", parts)}");
+            var line = $"[PhotonParser] First {kind} code={code} params: {string.Join(", ", parts)}";
+            Console.WriteLine(line);
+            // Also persist to parse_errors.log — Console output scrolls past and the user
+            // has had to hand-copy it each round; this survives so we can just read the
+            // file after a test run instead of needing a live console capture.
+            ParseErrorLogger.LogWarning("PhotonParser.FirstSeen", line);
         }
 
         private static void ObserveHandlerTask(object taskObj, string tag, Dictionary<byte, object> parameters)
@@ -469,10 +477,23 @@ namespace VRise.Radar.Packets.Photon
             }
 
             int copyLen = Math.Min(cmdLen, package.Payload.Length - fragOffset);
-            if (copyLen > 0 && offset + copyLen <= src.Length)
+            if (copyLen > 0 && fragOffset >= 0 && offset + copyLen <= src.Length)
             {
                 Array.Copy(src, offset, package.Payload, fragOffset, copyLen);
-                package.BytesWritten += copyLen;
+
+                // We are a passive sniffer, not a real ENet peer — ENet's own dedup of
+                // reliable-command retransmissions never happens for us, so the same
+                // fragment can legitimately cross the wire twice (loss + retransmit).
+                // Counting every write toward BytesWritten double-counts repeats and can
+                // flip the "complete" check before every distinct offset has actually
+                // arrived, dispatching a payload with unfilled gaps in the middle —
+                // which is exactly what surfaces downstream as "varint truncated" on the
+                // first large (fragmented) Response, e.g. the join response right after
+                // a zone change. Only count bytes the first time a given offset is seen.
+                if (package.ReceivedOffsets.Add(fragOffset))
+                {
+                    package.BytesWritten += copyLen;
+                }
 
                 if (package.BytesWritten >= package.TotalLength)
                 {
@@ -499,6 +520,10 @@ namespace VRise.Radar.Packets.Photon
             public int TotalLength { get; set; }
             public byte[] Payload { get; set; }
             public int BytesWritten { get; set; }
+            // Tracks which fragOffsets have already been applied, so a retransmitted
+            // fragment (common when sniffing passively — see HandleSendFragment) is
+            // skipped instead of being counted twice toward completion.
+            public HashSet<int> ReceivedOffsets { get; } = new HashSet<int>();
         }
     }
 }

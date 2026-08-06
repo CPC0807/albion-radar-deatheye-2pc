@@ -3,6 +3,8 @@
     public class PacketOffsets
     {
         public byte[] ChangeCluster { get; set; }
+        public byte[] GetClusterMapInfo { get; set; }
+        public byte[] ClientPerformanceStats { get; set; }
         public byte[] ChangeFlaggingFinished { get; set; }
         public byte[] CharacterEquipmentChanged { get; set; }
         public byte[] HarvestableChangeState { get; set; }

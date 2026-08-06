@@ -9,6 +9,8 @@
         public int MoveRequest { get; set; }
         public int NewCharacter { get; set; }
         public int ChangeCluster { get; set; }
+        public int GetClusterMapInfo { get; set; }
+        public int ClientPerformanceStats { get; set; }
         public int NewHarvestableList { get; set; }
         public int NewHarvestableObject { get; set; }
         public int HarvestableChangeState { get; set; }

@@ -1,6 +1,8 @@
 {
 	"Leave": [0],
 	"ChangeCluster": [0, 1, 3],
+	"GetClusterMapInfo": [0],
+	"ClientPerformanceStats": [0],
 	"ChangeFlaggingFinished": [0, 1],
 	"CharacterEquipmentChanged": [0, 2, 7],
 	"HarvestableChangeState": [0, 1, 2],

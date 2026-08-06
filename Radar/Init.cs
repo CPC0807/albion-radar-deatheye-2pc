@@ -122,7 +122,23 @@ namespace VRise.Radar
             // builder.AddHandler(new DebugAllEventsHandler());
             builder.AddEventHandler(new LeaveEventHandler(playersHandler, mobsHandler, dungeonsHandler,
                 fishNodesHandler, gatedWispsHandler, lootChestsHandler));
+            // --- Current-cluster tracking: three sources feeding the same LocalPlayerHandler.ChangeCluster,
+            // each covering a scenario the others don't (see CLUSTER_TRACKING.md for the full story):
+            //   1. ChangeCluster Response (41) — real zone-server reconnects (portals/travel points).
+            //      Correct new-cluster id at key 0, but doesn't fire for ordinary open-world walking.
+            //   2. GetClusterMapInfo Request (197) — carries the right id when it fires, but not
+            //      reliably every session; a harmless bonus, not load-bearing.
+            //   3. ClientPerformanceStats Request (299) — the one that actually fires on every
+            //      ordinary zone-to-zone walk. Reports the cluster the player just LEFT (not the
+            //      destination), so the displayed name trails one transition behind — a known,
+            //      accepted limitation, not a bug to chase further without a client-side proxy.
             builder.AddResponseHandler(new ChangeClusterEventHandler(localPlayerHandler, playersHandler,
+                harvestablesHandler, mobsHandler, dungeonsHandler, fishNodesHandler, gatedWispsHandler,
+                lootChestsHandler));
+            builder.AddRequestHandler(new GetClusterMapInfoRequestHandler(localPlayerHandler, playersHandler,
+                harvestablesHandler, mobsHandler, dungeonsHandler, fishNodesHandler, gatedWispsHandler,
+                lootChestsHandler));
+            builder.AddRequestHandler(new ClientPerformanceStatsRequestHandler(localPlayerHandler, playersHandler,
                 harvestablesHandler, mobsHandler, dungeonsHandler, fishNodesHandler, gatedWispsHandler,
                 lootChestsHandler));
             builder.AddResponseHandler(new JoinResponseOperationHandler(localPlayerHandler, playersHandler,

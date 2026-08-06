@@ -68,9 +68,26 @@ namespace VRise.Radar.Packets.Photon
 
         private static Dictionary<byte, object> ReadParameterTable(Stream stream)
         {
-            int count = (int)ReadCount(stream);
-            // Cap defensively — legitimate tables have at most ~256 keys (1 byte key).
-            ValidateLength(count, "ParameterTable");
+            int count;
+            try
+            {
+                count = (int)ReadCount(stream);
+                // Cap defensively — legitimate tables have at most ~256 keys (1 byte key).
+                ValidateLength(count, "ParameterTable");
+            }
+            catch (EndOfStreamException)
+            {
+                // Same tolerance as the per-field loop below: a truncated/misaligned
+                // leading count used to blow up the whole message all the way out to
+                // PhotonParser.DispatchMessage, which discarded it entirely. Returning
+                // an empty table lets the caller's ContainsKey checks no-op instead.
+                return new Dictionary<byte, object>();
+            }
+            catch (InvalidDataException)
+            {
+                return new Dictionary<byte, object>();
+            }
+
             var parameters = new Dictionary<byte, object>(Math.Min(count, 256));
 
             for (int i = 0; i < count && stream.Position < stream.Length; i++)

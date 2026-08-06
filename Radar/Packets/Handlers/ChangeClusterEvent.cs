@@ -9,13 +9,34 @@ using System.Reflection;
 
 namespace VRise.Radar.Packets.Handlers
 {
+    // opChangeCluster, Operation code 41 (cross-checked against albiondata-client's
+    // client/operations.go) — a BaseOperation, handled here as a Response.
+    //
+    // What this does and doesn't fire for (learned the hard way over a long live-capture
+    // session, cross-checked against github.com/Nouuu/Albion-Online-OpenRadar's own
+    // Protocol18 test fixtures):
+    //  - Portal / travel-point transitions (a real reconnect to a new zone server) DO
+    //    fire this Response with the new cluster id at key 0 — matches OpenRadar's
+    //    documented "Real code 41 (ChangeCluster): ... [0] as a string field containing
+    //    the new mapId". We only ever observed it once, at character spawn, but that's
+    //    consistent with not having live-tested an actual portal transition.
+    //  - Ordinary open-world walking between adjacent zones (same Photon session, no
+    //    reconnect) does NOT fire this — confirmed extensively. Requests carrying this
+    //    same opcode(41) turned out to be an unrelated thing entirely: proximity to a
+    //    hideout/tunnel entrance, with garbage-for-our-purposes ids. That Request-side
+    //    handler was removed; see ClientPerformanceStatsRequestHandler for what actually
+    //    tracks the player's cluster during ordinary movement.
     public class ChangeClusterEvent : BaseOperation
     {
         byte[] offsets = Init.PacketOffsets.ChangeCluster;
 
         public ChangeClusterEvent(Dictionary<byte, object> parameters) : base(parameters)
         {
-            LocationId = ExtractLocationId(parameters, offsets[0]);
+            // Response shape (the only one this class handles — see the class comment):
+            // LocationId string sits at key 0 directly, e.g. (0:String, 255:Int2, 253:Short).
+            // key 1 is checked as a secondary fallback purely for robustness against a
+            // future protocol shuffle; it isn't expected to hold anything for this opcode.
+            LocationId = ExtractLocationId(parameters, offsets[0], offsets[1]);
             Type = parameters.ContainsKey(offsets[1]) ? parameters[offsets[1]] as string : "NULL";
             DynamicClusterData = parameters.ContainsKey(offsets[2]) && parameters[offsets[2]] is byte[]
                 ? ReadClusterData(parameters[offsets[2]] as byte[])
@@ -30,19 +51,37 @@ namespace VRise.Radar.Packets.Handlers
         // Accept any of these, then fall back to the recursive ExtractLocation helper
         // (same pattern as JoinResponseOperation). Null-return keeps clusterList lookup
         // miss behavior intact at the handler layer.
-        private static string ExtractLocationId(Dictionary<byte, object> parameters, byte key)
+        //
+        // jsons/clusters.json keys its purely-numeric cluster ids as fixed 4-digit,
+        // zero-padded strings (e.g. "0004", "0214" — 85 of the 438 numeric entries have
+        // a leading zero). A bare int.ToString() on a numeric LocationId (e.g. 4) yields
+        // "4", which never matches "0004" in clusterList — that mismatch is what made the
+        // radar's map name show "Unknown" for every zone with a numeric id under 1000,
+        // even though ChangeCluster itself was being received and parsed correctly.
+        private static string ExtractLocationId(Dictionary<byte, object> parameters, byte key, byte secondaryKey)
         {
+            // Plain-string check on both candidate keys first — this is the common case for
+            // both the Request shape (string at key 1) and the Response shape (string at
+            // key 0), and must win before any numeric fallback runs on the wrong key.
+            if (parameters.TryGetValue(key, out var directValue) && directValue is string directString
+                && !string.IsNullOrWhiteSpace(directString))
+                return directString;
+
+            if (parameters.TryGetValue(secondaryKey, out var secondaryValue) && secondaryValue is string secondaryString
+                && !string.IsNullOrWhiteSpace(secondaryString))
+                return secondaryString;
+
             if (parameters.TryGetValue(key, out var raw) && raw != null)
             {
                 if (raw is string s && !string.IsNullOrWhiteSpace(s)) return s;
-                if (raw is short i16) return i16.ToString();
-                if (raw is ushort u16) return u16.ToString();
-                if (raw is int i32) return i32.ToString();
-                if (raw is uint u32) return u32.ToString();
-                if (raw is long i64) return i64.ToString();
-                if (raw is ulong u64) return u64.ToString();
-                if (raw is byte b) return b.ToString();
-                if (raw is sbyte sb) return sb.ToString();
+                if (raw is short i16) return i16.ToString("D4");
+                if (raw is ushort u16) return u16.ToString("D4");
+                if (raw is int i32) return i32.ToString("D4");
+                if (raw is uint u32) return u32.ToString("D4");
+                if (raw is long i64) return i64.ToString("D4");
+                if (raw is ulong u64) return u64.ToString("D4");
+                if (raw is byte b) return b.ToString("D4");
+                if (raw is sbyte sb) return sb.ToString("D4");
                 if (raw is byte[] bytes)
                 {
                     try
