@@ -94,7 +94,7 @@ namespace VRise.Radar.Packets.Photon
                     if (offset < 0)
                     {
                         ParseErrorLogger.LogWarning("PhotonParser",
-                            $"HandleCommand failed at command {i} (commandCount={commandCount}, len={payload.Length})");
+                            $"HandleCommand failed at command {i} (commandCount={commandCount}, len={payload.Length}, flags={flags}, head={BitConverter.ToString(payload, 0, Math.Min(24, payload.Length))})");
                         return false;
                     }
                 }
