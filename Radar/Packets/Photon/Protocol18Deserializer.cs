@@ -66,7 +66,11 @@ namespace VRise.Radar.Packets.Photon
             }
         }
 
-        private static Dictionary<byte, object> ReadParameterTable(Stream stream)
+        // tolerant = true (top-level table): on a bad value, stop and keep what was decoded.
+        // tolerant = false (table nested inside a value, e.g. type 24/25/26): rethrow, because
+        // a partially read nested table leaves the stream mid-value and the enclosing table
+        // would otherwise continue from a misaligned offset.
+        private static Dictionary<byte, object> ReadParameterTable(Stream stream, bool tolerant = true)
         {
             int count;
             try
@@ -75,7 +79,7 @@ namespace VRise.Radar.Packets.Photon
                 // Cap defensively — legitimate tables have at most ~256 keys (1 byte key).
                 ValidateLength(count, "ParameterTable");
             }
-            catch (EndOfStreamException)
+            catch (EndOfStreamException) when (tolerant)
             {
                 // Same tolerance as the per-field loop below: a truncated/misaligned
                 // leading count used to blow up the whole message all the way out to
@@ -83,17 +87,16 @@ namespace VRise.Radar.Packets.Photon
                 // an empty table lets the caller's ContainsKey checks no-op instead.
                 return new Dictionary<byte, object>();
             }
-            catch (InvalidDataException)
+            catch (InvalidDataException) when (tolerant)
             {
                 return new Dictionary<byte, object>();
             }
 
             var parameters = new Dictionary<byte, object>(Math.Min(count, 256));
 
-            for (int i = 0; i < count && stream.Position < stream.Length; i++)
+            // In strict mode a table that ends early is an error, not a short table.
+            for (int i = 0; i < count && (!tolerant || stream.Position < stream.Length); i++)
             {
-                byte key = (byte)stream.ReadByte();
-                byte typeCode = (byte)stream.ReadByte();
                 // Match upstream (albiondata-client) tolerance: if one value is truncated
                 // (nested typed arrays with incomplete data, unknown type codes consuming
                 // the rest of the buffer, etc.), keep the params we already decoded instead
@@ -101,13 +104,15 @@ namespace VRise.Radar.Packets.Photon
                 // partial table is usable via its ContainsKey checks.
                 try
                 {
+                    byte key = ReadByteStrict(stream);
+                    byte typeCode = ReadByteStrict(stream);
                     parameters[key] = Deserialize(stream, typeCode);
                 }
-                catch (EndOfStreamException)
+                catch (EndOfStreamException) when (tolerant)
                 {
                     break;
                 }
-                catch (InvalidDataException)
+                catch (InvalidDataException) when (tolerant)
                 {
                     break;
                 }
@@ -131,10 +136,10 @@ namespace VRise.Radar.Packets.Photon
                     return null;
 
                 case TypeBoolean:
-                    return stream.ReadByte() != 0;
+                    return ReadByteStrict(stream) != 0;
 
                 case TypeByte:
-                    return (byte)stream.ReadByte();
+                    return ReadByteStrict(stream);
 
                 case TypeShort:
                     return ReadInt16(stream);
@@ -155,10 +160,10 @@ namespace VRise.Radar.Packets.Photon
                     return ReadCompressedInt64(stream);
 
                 case TypeInt1:
-                    return (int)stream.ReadByte();
+                    return (int)ReadByteStrict(stream);
 
                 case TypeInt1Neg:
-                    return -(int)stream.ReadByte();
+                    return -(int)ReadByteStrict(stream);
 
                 case TypeInt2:
                     return (int)ReadUInt16(stream);
@@ -167,10 +172,10 @@ namespace VRise.Radar.Packets.Photon
                     return -(int)ReadUInt16(stream);
 
                 case TypeLong1:
-                    return (long)stream.ReadByte();
+                    return (long)ReadByteStrict(stream);
 
                 case TypeLong1Neg:
-                    return -(long)stream.ReadByte();
+                    return -(long)ReadByteStrict(stream);
 
                 case TypeLong2:
                     return (long)ReadUInt16(stream);
@@ -189,6 +194,46 @@ namespace VRise.Radar.Packets.Photon
 
                 case TypeObjectArray:
                     return DeserializeObjectArray(stream);
+
+                // Nested Photon messages. Previously unhandled: they fell through to the
+                // "unknown type" branch without consuming any bytes, so every parameter
+                // after them was read from the wrong offset. Layout per OpenRadar
+                // (internal/photon/deserializer.go, deserializeOperation*Inner).
+                case TypeOperationRequest:
+                {
+                    byte opCode = ReadByteStrict(stream);
+                    return new Dictionary<string, object>
+                    {
+                        { "operationCode", opCode },
+                        { "parameters", ReadParameterTable(stream, tolerant: false) }
+                    };
+                }
+
+                case TypeOperationResp:
+                {
+                    byte opCode = ReadByteStrict(stream);
+                    short returnCode = ReadInt16(stream);
+                    string debugMessage = null;
+                    if (stream.Position < stream.Length)
+                        debugMessage = Deserialize(stream, ReadByteStrict(stream)) as string;
+                    return new Dictionary<string, object>
+                    {
+                        { "operationCode", opCode },
+                        { "returnCode", returnCode },
+                        { "debugMessage", debugMessage },
+                        { "parameters", ReadParameterTable(stream, tolerant: false) }
+                    };
+                }
+
+                case TypeEventData:
+                {
+                    byte code = ReadByteStrict(stream);
+                    return new Dictionary<string, object>
+                    {
+                        { "code", code },
+                        { "parameters", ReadParameterTable(stream, tolerant: false) }
+                    };
+                }
 
                 case TypeBoolFalse:
                     return false;
@@ -224,7 +269,11 @@ namespace VRise.Radar.Packets.Photon
                         byte elementType = (byte)(typeCode & ~TypeArray);
                         return DeserializeTypedArray(stream, elementType);
                     }
-                    return $"ERROR - unknown type 0x{typeCode:X2}";
+                    // We don't know how many bytes this value occupies, so nothing after it
+                    // can be trusted. Throwing makes ReadParameterTable stop here and keep
+                    // the parameters already decoded, instead of returning a placeholder
+                    // and reading every following key/type from a misaligned offset.
+                    throw new InvalidDataException($"Protocol18: unknown type code 0x{typeCode:X2}");
             }
         }
 
@@ -238,8 +287,7 @@ namespace VRise.Radar.Packets.Photon
                 case TypeBoolean:
                     var bools = new bool[size];
                     int packedBytes = (size + 7) / 8;
-                    var packed = new byte[packedBytes];
-                    stream.Read(packed, 0, packedBytes);
+                    var packed = ReadExact(stream, packedBytes);
                     for (int i = 0; i < size; i++)
                     {
                         bools[i] = (packed[i / 8] & (1 << (i % 8))) != 0;
@@ -247,9 +295,7 @@ namespace VRise.Radar.Packets.Photon
                     return bools;
 
                 case TypeByte:
-                    var bytes = new byte[size];
-                    stream.Read(bytes, 0, size);
-                    return bytes;
+                    return ReadExact(stream, size);
 
                 case TypeShort:
                     var shorts = new short[size];
@@ -299,7 +345,7 @@ namespace VRise.Radar.Packets.Photon
         {
             int size = (int)ReadCount(stream);
             ValidateLength(size, "NestedArray");
-            byte typeCode = (byte)stream.ReadByte();
+            byte typeCode = ReadByteStrict(stream);
             var array = new object[size];
             for (int i = 0; i < size; i++)
             {
@@ -315,7 +361,7 @@ namespace VRise.Radar.Packets.Photon
             var array = new object[size];
             for (int i = 0; i < size; i++)
             {
-                byte typeCode = (byte)stream.ReadByte();
+                byte typeCode = ReadByteStrict(stream);
                 array[i] = Deserialize(stream, typeCode);
             }
             return array;
@@ -323,8 +369,8 @@ namespace VRise.Radar.Packets.Photon
 
         private static Dictionary<object, object> DeserializeDictionary(Stream stream)
         {
-            byte keyType = (byte)stream.ReadByte();
-            byte valueType = (byte)stream.ReadByte();
+            byte keyType = ReadByteStrict(stream);
+            byte valueType = ReadByteStrict(stream);
             int count = (int)ReadCount(stream);
             ValidateLength(count, "Dictionary");
 
@@ -332,8 +378,8 @@ namespace VRise.Radar.Packets.Photon
 
             for (int i = 0; i < count && stream.Position < stream.Length; i++)
             {
-                byte kt = keyType == 0 ? (byte)stream.ReadByte() : keyType;
-                byte vt = valueType == 0 ? (byte)stream.ReadByte() : valueType;
+                byte kt = keyType == 0 ? ReadByteStrict(stream) : keyType;
+                byte vt = valueType == 0 ? ReadByteStrict(stream) : valueType;
 
                 object key = Deserialize(stream, kt);
                 object value = Deserialize(stream, vt);
@@ -363,13 +409,12 @@ namespace VRise.Radar.Packets.Photon
             }
             else
             {
-                customId = (byte)stream.ReadByte();
+                customId = ReadByteStrict(stream);
             }
 
             int size = (int)ReadCount(stream);
             ValidateLength(size, "Custom");
-            var data = new byte[size];
-            stream.Read(data, 0, size);
+            var data = ReadExact(stream, size);
 
             return new Dictionary<string, object>
             {
@@ -380,24 +425,56 @@ namespace VRise.Radar.Packets.Photon
 
         // ── Low-level readers ────────────────────────────────────────────────
 
+        // Every read below fails loudly (EndOfStreamException) on truncated data instead
+        // of silently yielding 0xFF / zero-filled values: Stream.ReadByte() returns -1 at
+        // EOF and Stream.Read() may return fewer bytes than asked. ReadParameterTable
+        // catches the exception and keeps the parameters decoded before the bad one.
+
+        private static byte ReadByteStrict(Stream stream)
+        {
+            int read = stream.ReadByte();
+            if (read < 0)
+                throw new EndOfStreamException("Protocol18: unexpected end of data");
+            return (byte)read;
+        }
+
+        private static byte[] ReadExact(Stream stream, int count)
+        {
+            if (count == 0)
+                return new byte[0];
+
+            // Check before allocating so a bogus length can't force a large buffer.
+            if (count < 0 || count > stream.Length - stream.Position)
+                throw new EndOfStreamException(
+                    $"Protocol18: need {count} bytes, {stream.Length - stream.Position} left");
+
+            var buffer = new byte[count];
+            int total = 0;
+            while (total < count)
+            {
+                int read = stream.Read(buffer, total, count - total);
+                if (read <= 0)
+                    throw new EndOfStreamException("Protocol18: unexpected end of data");
+                total += read;
+            }
+            return buffer;
+        }
+
         private static short ReadInt16(Stream stream)
         {
-            byte b1 = (byte)stream.ReadByte();
-            byte b2 = (byte)stream.ReadByte();
-            return (short)(b1 | (b2 << 8)); // Little-endian
+            return (short)ReadUInt16(stream);
         }
 
         private static ushort ReadUInt16(Stream stream)
         {
-            byte b1 = (byte)stream.ReadByte();
-            byte b2 = (byte)stream.ReadByte();
+            byte b1 = ReadByteStrict(stream);
+            byte b2 = ReadByteStrict(stream);
             return (ushort)(b1 | (b2 << 8)); // Little-endian
         }
 
         private static float ReadFloat32(Stream stream)
         {
-            var bytes = new byte[4];
-            stream.Read(bytes, 0, 4);
+            var bytes = ReadExact(stream, 4);
             if (!BitConverter.IsLittleEndian)
                 Array.Reverse(bytes);
             return BitConverter.ToSingle(bytes, 0);
@@ -405,8 +482,7 @@ namespace VRise.Radar.Packets.Photon
 
         private static double ReadFloat64(Stream stream)
         {
-            var bytes = new byte[8];
-            stream.Read(bytes, 0, 8);
+            var bytes = ReadExact(stream, 8);
             if (!BitConverter.IsLittleEndian)
                 Array.Reverse(bytes);
             return BitConverter.ToDouble(bytes, 0);
@@ -419,9 +495,7 @@ namespace VRise.Radar.Packets.Photon
                 return string.Empty;
 
             ValidateLength(length, "String");
-            var bytes = new byte[length];
-            stream.Read(bytes, 0, length);
-            return Encoding.UTF8.GetString(bytes);
+            return Encoding.UTF8.GetString(ReadExact(stream, length));
         }
 
         private static void ValidateLength(int length, string context)

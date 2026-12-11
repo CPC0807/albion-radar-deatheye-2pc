@@ -17,12 +17,28 @@ namespace VRise.Radar.GameObjects.LocalPlayer
 
         private readonly Dictionary<string, Cluster> clusterList = new Dictionary<string, Cluster>();
 
+        // Grace window used to stop opClientPerformanceStats (a reliable-but-LAGGED signal —
+        // it reports the cluster the player just LEFT, not the destination; see
+        // CLUSTER_TRACKING.md) from stomping a just-confirmed correct id back to the old zone.
+        // Authoritative sources (Join/ChangeCluster/GetClusterMapInfo, all of which carry the
+        // real destination id with no lag) refresh this timestamp whenever they fire; a
+        // non-authoritative call arriving within the window is ignored. If no authoritative
+        // source fires for a while, the window lapses and ClientPerformanceStats resumes as a
+        // fallback so the map name never gets stuck — that fallback role is why it isn't simply
+        // removed outright, even though github.com/Nouuu/Albion-Online-OpenRadar's own
+        // EventRouter.js doesn't use it: this project's passive sniffer has empirically found
+        // Join/ChangeCluster don't fire reliably enough on their own for every game version.
+        private DateTime lastAuthoritativeChangeUtc = DateTime.MinValue;
+        private static readonly TimeSpan NonAuthoritativeGracePeriod = TimeSpan.FromSeconds(4);
+
+        private readonly MistTracker mistTracker = new MistTracker();
+
         public LocalPlayerHandler(Dictionary<string, Cluster> clusterList)
         {
             this.clusterList = clusterList;
         }
 
-        public bool ChangeCluster(string id, DynamicClusterData dynamicClusterData = null)
+        public bool ChangeCluster(string id, DynamicClusterData dynamicClusterData = null, bool isAuthoritative = true)
         {
             lock (localPlayer)
             {
@@ -36,11 +52,23 @@ namespace VRise.Radar.GameObjects.LocalPlayer
                     return false;
                 }
 
+                if (isAuthoritative)
+                {
+                    lastAuthoritativeChangeUtc = DateTime.UtcNow;
+                }
+                else if (DateTime.UtcNow - lastAuthoritativeChangeUtc < NonAuthoritativeGracePeriod)
+                {
+                    Console.WriteLine($"[ChangeCluster] ignoring non-authoritative id='{id}' — inside grace window after a trusted update");
+                    return false;
+                }
+
                 if (localPlayer.CurrentCluster.Id == id)
                     return false;
 
                 Console.WriteLine($"[ChangeCluster] id='{id}' (prev='{localPlayer.CurrentCluster.Id ?? "<null>"}')");
+                string previousId = localPlayer.CurrentCluster.Id;
                 localPlayer.CurrentCluster.Id = id;
+                var mist = mistTracker.OnClusterChanged(previousId, id, LookupCluster, DateTime.UtcNow);
 
                 // 先檢查是否是特殊副本（迷霧、修道院等）
                 bool isSpecialInstance = id.Contains("@");
@@ -89,15 +117,17 @@ namespace VRise.Radar.GameObjects.LocalPlayer
                         switch (temp[1])
                         {
                             case "MISTS":
-                                localPlayer.CurrentCluster.DisplayName = "Mists Dungeon";
+                                localPlayer.CurrentCluster.DisplayName = mist?.DisplayName ?? "Mists Dungeon";
                                 localPlayer.CurrentCluster.Subtype = ClusterSubtype.Mist;
-                                localPlayer.CurrentCluster.ClusterColor = ClusterColor.Default; // 迷霧是 PVP 區域
+                                // 迷霧是 PVP 區域；從黑區進入或選了致命入口時為黑區
+                                localPlayer.CurrentCluster.ClusterColor = mist?.Color ?? ClusterColor.Default;
                                 break;
 
                             case "MISTSDUNGEON":
-                                localPlayer.CurrentCluster.DisplayName = "Knightfall Abbey";
+                                localPlayer.CurrentCluster.DisplayName = mist?.DisplayName ?? "Knightfall Abbey";
                                 localPlayer.CurrentCluster.Subtype = ClusterSubtype.Abbey;
-                                localPlayer.CurrentCluster.ClusterColor = ClusterColor.Default; // 迷霧修道院是 PVP 區域
+                                // 迷霧修道院是 PVP 區域；沿用所屬迷霧的顏色
+                                localPlayer.CurrentCluster.ClusterColor = mist?.Color ?? ClusterColor.Default;
                                 break;
 
                             default:
@@ -133,6 +163,21 @@ namespace VRise.Radar.GameObjects.LocalPlayer
         // zone. Confirmed via live capture while walking a road route between two named
         // cities: ids "0399"/"0405" arrived, and clusters.json only had "TNL-399" (the
         // "0405" side isn't in this data dump at all — a genuine content gap, not a bug).
+        private Tuple<string, ClusterColor> LookupCluster(string id)
+        {
+            string key = ResolveClusterKey(id);
+            if (key == null) return null;
+            Cluster c = clusterList[key];
+            return Tuple.Create(c.DisplayName, c.ClusterColor);
+        }
+
+        // MistsUseStaticEntrance request: the next Mists cluster within 30 s uses this choice.
+        public void RecordMistEntranceChoice(bool lethal)
+        {
+            lock (localPlayer)
+                mistTracker.RecordEntranceChoice(lethal, DateTime.UtcNow);
+        }
+
         private string ResolveClusterKey(string id)
         {
             if (clusterList == null || string.IsNullOrEmpty(id))

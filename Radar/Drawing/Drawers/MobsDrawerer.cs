@@ -1,4 +1,5 @@
 ﻿using VRise.Settings;
+using VRise.Radar.Drawing;
 using VRise.Radar.GameObjects.Mobs;
 using VRise.Radar.GameObjects.Players;
 using VRise.Radar.Drawing.OverlaySettings;
@@ -38,7 +39,7 @@ namespace VRise.Radar.Drawers
             {
                 foreach (Mob m in mobsHandler.mobsList.Values)
                 {
-                    Vector2 pos = (m.Position - localPlayerHandler.localPlayer.Position).Rotate();
+                    Vector2 pos = RadarSmoothing.Relative(SmoothKind.Mob, m.Id, m.Position - localPlayerHandler.localPlayer.Position).Rotate();
 
                     if (m.MobInfo != null)
                     {

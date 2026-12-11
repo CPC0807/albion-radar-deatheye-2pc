@@ -31,5 +31,9 @@ namespace VRise.Radar.GameObjects.Mobs
         public MobInfo MobInfo { get; set; }
 
         public Health Health { get; set; }
+
+        // Last time any packet about this entity arrived (creation counts). Used by
+        // StaleEntityCleaner to drop entities whose Leave event was missed.
+        public DateTime LastSeenUtc { get; set; } = DateTime.UtcNow;
     }
 }

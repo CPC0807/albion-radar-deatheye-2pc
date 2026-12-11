@@ -11,13 +11,14 @@ namespace VRise.Radar.Drawing.Overlays
     {
         private readonly LocalPlayerHandler localPlayerHandler;
         private readonly PlayersHandler playersHandler;
+        private readonly PartyHandler partyHandler;
 
         private readonly ItemsOverlaySettings overlaySettings;
         private readonly ItemsOverlayBrushesDictionary itemsOverlayBrushesDictionary;
 
         private readonly IDrawerer itemsDrawerer;
 
-        public ItemsOverlay(LocalPlayerHandler localPlayerHandler, PlayersHandler playersHandler)
+        public ItemsOverlay(LocalPlayerHandler localPlayerHandler, PlayersHandler playersHandler, PartyHandler partyHandler)
         {
             FPS = 20;
             IsTopmost = true;
@@ -31,9 +32,10 @@ namespace VRise.Radar.Drawing.Overlays
             this.overlaySettings = new ItemsOverlaySettings(this);
             this.localPlayerHandler = localPlayerHandler;
             this.playersHandler = playersHandler;
+            this.partyHandler = partyHandler;
 
             itemsOverlayBrushesDictionary = new ItemsOverlayBrushesDictionary(Graphics);
-            itemsDrawerer = new ItemsDrawerer(Graphics, itemsOverlayBrushesDictionary, this.localPlayerHandler, this.playersHandler);
+            itemsDrawerer = new ItemsDrawerer(Graphics, itemsOverlayBrushesDictionary, this.localPlayerHandler, this.playersHandler, this.partyHandler);
         }
 
         protected override async Task InitGraphics()

@@ -1,4 +1,3 @@
-using Albion.Network;
 using PhotonPackageParser;
 using System;
 using System.Collections.Generic;
@@ -6,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Threading.Tasks;
+using VRise.Network;
 using VRise.Tools;
 
 namespace VRise.Radar.Packets.Photon
@@ -13,9 +13,8 @@ namespace VRise.Radar.Packets.Photon
     /// <summary>
     /// Photon Protocol 18 packet wrapper.
     /// Parses raw Photon UDP/TCP payloads using Protocol 18 deserialization,
-    /// then dispatches directly to the AlbionParser's OnEvent/OnRequest/OnResponse
-    /// via reflection — bypassing Albion.Network's own Protocol 16 byte parser
-    /// (which cannot read Protocol 18 data).
+    /// then hands Event/Request/Response packets to VRise.Network's dispatcher
+    /// (Radar/Packets/Dispatch/PacketDispatch.cs).
     /// Reference: https://github.com/ao-data/albiondata-client/blob/master/client/photon/parser.go
     /// </summary>
     public class PhotonParser
@@ -42,65 +41,22 @@ namespace VRise.Radar.Packets.Photon
 
         // Cap to avoid unbounded growth if fragment reassembly never completes for some sequences.
         private const int MaxPendingSegments = 256;
+        // Upper bound for one reassembled message (1 MiB, matches OpenRadar's cap).
+        private const int MaxFragmentTotalLength = 64 * 1024 * 16;
         private readonly Dictionary<int, SegmentedPackage> pendingSegments = new Dictionary<int, SegmentedPackage>();
-        private readonly IPhotonReceiver photonReceiver;
+        private readonly IPacketDispatcher dispatcher;
 
-        // We bypass AlbionParser.OnEvent/OnRequest/OnResponse entirely — those call
-        // ParseEventCode/ParseOperationCode, which expect parameters[252]/[253] to be
-        // an Int16 produced by the built-in Protocol 16 deserializer. Protocol 18's
-        // deserializer produces different boxed types, so those casts throw.
-        //
-        // Instead, we construct EventPacket/RequestPacket/ResponsePacket ourselves and
-        // push them straight into AlbionParser.handlers.HandleAsync(), matching what
-        // OnEvent/OnRequest/OnResponse do after parsing the code.
-        private readonly object handlersCollection;
-        private readonly MethodInfo handlersHandleAsyncMethod;
-        private readonly ConstructorInfo eventPacketCtor;
-        private readonly ConstructorInfo requestPacketCtor;
-        private readonly ConstructorInfo responsePacketCtor;
+        // SharpPcap raises OnPacketArrival on one thread per open capture device, so several
+        // packets can arrive here at once. Photon parsing (fragment reassembly in
+        // pendingSegments, the first-seen bookkeeping) and every handler behind the dispatcher
+        // assume a single caller, so the whole packet is processed under this lock.
+        private readonly object receiveLock = new object();
 
         public Action OnEncrypted { get; set; }
 
-        public PhotonParser(IPhotonReceiver photonReceiver)
+        public PhotonParser(IPacketDispatcher dispatcher)
         {
-            this.photonReceiver = photonReceiver ?? throw new ArgumentNullException(nameof(photonReceiver));
-
-            var parserType = photonReceiver.GetType();
-            var bindingFlags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance;
-
-            // Locate AlbionParser.handlers (HandlersCollection) by field type/name.
-            FieldInfo handlersField = null;
-            for (var t = parserType; t != null && t != typeof(object); t = t.BaseType)
-            {
-                handlersField = t.GetField("handlers", bindingFlags);
-                if (handlersField != null) break;
-            }
-            if (handlersField == null)
-                throw new InvalidOperationException("PhotonParser: AlbionParser.handlers field not found.");
-
-            handlersCollection = handlersField.GetValue(photonReceiver)
-                ?? throw new InvalidOperationException("PhotonParser: AlbionParser.handlers is null.");
-
-            handlersHandleAsyncMethod = handlersCollection.GetType().GetMethod(
-                "HandleAsync", bindingFlags, null, new[] { typeof(object) }, null);
-            if (handlersHandleAsyncMethod == null)
-                throw new InvalidOperationException("PhotonParser: HandlersCollection.HandleAsync(object) not found.");
-
-            var asm = typeof(IPhotonReceiver).Assembly;
-            var eventPacketType = asm.GetType("Albion.Network.EventPacket")
-                ?? throw new InvalidOperationException("Albion.Network.EventPacket not found.");
-            var requestPacketType = asm.GetType("Albion.Network.RequestPacket")
-                ?? throw new InvalidOperationException("Albion.Network.RequestPacket not found.");
-            var responsePacketType = asm.GetType("Albion.Network.ResponsePacket")
-                ?? throw new InvalidOperationException("Albion.Network.ResponsePacket not found.");
-
-            var ctorArgs = new[] { typeof(short), typeof(Dictionary<byte, object>) };
-            eventPacketCtor = eventPacketType.GetConstructor(ctorArgs)
-                ?? throw new InvalidOperationException("EventPacket(short, Dictionary) ctor not found.");
-            requestPacketCtor = requestPacketType.GetConstructor(ctorArgs)
-                ?? throw new InvalidOperationException("RequestPacket(short, Dictionary) ctor not found.");
-            responsePacketCtor = responsePacketType.GetConstructor(ctorArgs)
-                ?? throw new InvalidOperationException("ResponsePacket(short, Dictionary) ctor not found.");
+            this.dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
         }
 
         /// <summary>
@@ -108,6 +64,12 @@ namespace VRise.Radar.Packets.Photon
         /// Returns true if the packet header was valid.
         /// </summary>
         public bool ReceivePacket(byte[] payload)
+        {
+            lock (receiveLock)
+                return ReceivePacketCore(payload);
+        }
+
+        private bool ReceivePacketCore(byte[] payload)
         {
             if (payload == null || payload.Length < PhotonHeaderLength)
                 return false;
@@ -255,8 +217,8 @@ namespace VRise.Radar.Packets.Photon
                 short opCode = ExtractCode(parameters, 253, envelopeByte);
                 DumpParamTypesOnce("Request", (byte)opCode, parameters);
 
-                var packet = requestPacketCtor.Invoke(new object[] { opCode, parameters });
-                ObserveHandlerTask(handlersHandleAsyncMethod.Invoke(handlersCollection, new[] { packet }),
+                var packet = new RequestPacket(opCode, parameters);
+                ObserveHandlerTask(dispatcher.DispatchAsync(packet),
                     $"Request OpCode={opCode}", parameters);
             }
             else if (msgType == MsgInternalOpResponse)
@@ -301,8 +263,8 @@ namespace VRise.Radar.Packets.Photon
                 short opCode = ExtractCode(parameters, 253, envelopeByte);
                 DumpParamTypesOnce("Response", (byte)opCode, parameters);
 
-                var packet = responsePacketCtor.Invoke(new object[] { opCode, parameters });
-                ObserveHandlerTask(handlersHandleAsyncMethod.Invoke(handlersCollection, new[] { packet }),
+                var packet = new ResponsePacket(opCode, parameters);
+                ObserveHandlerTask(dispatcher.DispatchAsync(packet),
                     $"Response OpCode={opCode}", parameters);
             }
             else if (msgType == MsgEvent)
@@ -321,8 +283,8 @@ namespace VRise.Radar.Packets.Photon
                 short eventCode = ExtractCode(parameters, 252, envelopeByte);
                 DumpParamTypesOnce("Event", (byte)eventCode, parameters);
 
-                var packet = eventPacketCtor.Invoke(new object[] { eventCode, parameters });
-                ObserveHandlerTask(handlersHandleAsyncMethod.Invoke(handlersCollection, new[] { packet }),
+                var packet = new EventPacket(eventCode, parameters);
+                ObserveHandlerTask(dispatcher.DispatchAsync(packet),
                     $"Event code={eventCode}", parameters);
             }
             else
@@ -443,7 +405,7 @@ namespace VRise.Radar.Packets.Photon
 
         private int HandleSendFragment(byte[] src, int offset, int cmdLen)
         {
-            if (offset + 20 > src.Length)
+            if (cmdLen < 20 || offset + 20 > src.Length)
                 return offset + cmdLen;
 
             int startSeq = (src[offset] << 24) | (src[offset + 1] << 16) | (src[offset + 2] << 8) | src[offset + 3];
@@ -453,16 +415,28 @@ namespace VRise.Radar.Packets.Photon
             offset += 20;
             cmdLen -= 20;
 
+            // totalLen comes straight off the wire: a corrupt or misaligned fragment header
+            // must not be able to request a huge (or negative) reassembly buffer.
+            // Same cap as OpenRadar (internal/photon/packet.go, maxArraySize*16).
+            if (totalLen <= 0 || totalLen > MaxFragmentTotalLength)
+                return offset + cmdLen;
+
             if (!pendingSegments.TryGetValue(startSeq, out var package))
             {
                 if (pendingSegments.Count >= MaxPendingSegments)
                 {
                     // Drop the oldest incomplete reassembly buffer to bound memory.
+                    // Dictionary enumeration order is not insertion order once entries
+                    // have been removed, so pick the oldest by creation time.
                     var oldestKey = default(int);
-                    var first = true;
-                    foreach (var key in pendingSegments.Keys)
+                    var oldestTime = DateTime.MaxValue;
+                    foreach (var kvp in pendingSegments)
                     {
-                        if (first) { oldestKey = key; first = false; }
+                        if (kvp.Value.CreatedUtc < oldestTime)
+                        {
+                            oldestKey = kvp.Key;
+                            oldestTime = kvp.Value.CreatedUtc;
+                        }
                     }
                     pendingSegments.Remove(oldestKey);
                 }
@@ -471,7 +445,8 @@ namespace VRise.Radar.Packets.Photon
                 {
                     TotalLength = totalLen,
                     Payload = new byte[totalLen],
-                    BytesWritten = 0
+                    BytesWritten = 0,
+                    CreatedUtc = DateTime.UtcNow
                 };
                 pendingSegments[startSeq] = package;
             }
@@ -520,6 +495,7 @@ namespace VRise.Radar.Packets.Photon
             public int TotalLength { get; set; }
             public byte[] Payload { get; set; }
             public int BytesWritten { get; set; }
+            public DateTime CreatedUtc { get; set; }
             // Tracks which fragOffsets have already been applied, so a retransmitted
             // fragment (common when sniffing passively — see HandleSendFragment) is
             // skipped instead of being counted twice toward completion.

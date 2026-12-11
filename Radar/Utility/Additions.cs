@@ -17,6 +17,15 @@ namespace VRise.Radar.Utility
             return new Vector2(y, x);
         }
 
+        // NaN/Infinity show up when a position can't be decoded (e.g. XOR-encrypted player
+        // coordinates without a valid XorCode). Same guard as OpenRadar's
+        // internal/photon/events.go extractMovePositions (isFiniteFloat32).
+        public static bool IsFinite(Vector2 v)
+        {
+            return !float.IsNaN(v.X) && !float.IsInfinity(v.X) &&
+                   !float.IsNaN(v.Y) && !float.IsInfinity(v.Y);
+        }
+
         public static Vector2 fromFArray(float[] array)
         {
             if (array.Length == 2)

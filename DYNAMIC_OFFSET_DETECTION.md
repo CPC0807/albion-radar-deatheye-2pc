@@ -1,3 +1,5 @@
+> **OBSOLETE (2026-12-11):** `MobOffsetDetector` was removed. It subtracted the anchor shift from 16, which mapped every mob to the wrong entry (e.g. 4 entries off in the main block). Mob typeId is now always `rawTypeId - 16` against the current `mobs.xml` (`Init.MobTypeIdOffset`), the rule OpenRadar verified against 6469 captured NewMob events. Kept for history only.
+
 # Dynamic Mob Offset Detection
 
 ## Goal

@@ -1,4 +1,5 @@
 ﻿using VRise.Settings;
+using VRise.Radar.Drawing;
 using VRise.Radar.Drawing.OverlaySettings;
 using VRise.Radar.Utility;
 using System.Numerics;
@@ -37,7 +38,7 @@ namespace VRise.Radar.Drawers
                 {
                     foreach (LootChest d in worldChestHandler.lootChestsList.Values)
                     {
-                        Vector2 pos = (d.Position - localPlayerHandler.localPlayer.Position).Rotate();
+                        Vector2 pos = RadarSmoothing.Relative(SmoothKind.LootChest, d.Id, d.Position - localPlayerHandler.localPlayer.Position).Rotate();
 
                         gfx.DrawIconDot(brushesDictionary._chargesColors[d.Charge], brushesDictionary._mobsImages["CHEST"], pos, Convert.ToSingle(configHandler.config.HiddenTreasures[1]));
                     }

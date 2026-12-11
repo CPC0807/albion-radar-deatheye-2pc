@@ -134,6 +134,11 @@
                             <ui:ToggleSwitch x:Name="MountSwitch" HorizontalAlignment="Right" Checked="MountSwitch_Checked" Unchecked="MountSwitch_Checked"/>
                         </Grid>
 
+                        <Grid Margin="0 10 0 0">
+                            <TextBlock Text="Potion" FontSize="16" />
+                            <ui:ToggleSwitch x:Name="PotionSwitch" HorizontalAlignment="Right" Checked="PotionSwitch_Checked" Unchecked="PotionSwitch_Checked"/>
+                        </Grid>
+
                     </StackPanel>
                 </StackPanel>
             </Border>

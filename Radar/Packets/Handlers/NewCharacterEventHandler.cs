@@ -1,4 +1,4 @@
-﻿using Albion.Network;
+﻿using VRise.Network;
 using System.Threading.Tasks;
 using VRise.Settings;
 using VRise.Radar.GameObjects.Players;
@@ -6,7 +6,9 @@ using System.IO;
 using System.Media;
 using VRise.Radar.GameObjects.LocalPlayer;
 using System;
+using System.Diagnostics;
 using System.Linq;
+using System.Threading;
 using System.Numerics;
 using VRise.Radar.Utility;
 
@@ -91,15 +93,15 @@ namespace VRise.Radar.Packets.Handlers
 
                     if (configHandler.config.EnemyGuildsList.Contains(value.Guild, StringComparer.OrdinalIgnoreCase))
                     {
-                        if (Convert.ToBoolean(configHandler.config.EnemyGuildsList[0]))
-                            PlayBeep(Convert.ToInt32(configHandler.config.EnemyGuildsList[5]));
+                        if (Convert.ToBoolean(configHandler.config.EnemyGuild[0]))
+                            PlayBeep(Convert.ToInt32(configHandler.config.EnemyGuild[5]));
                         return Task.CompletedTask;
                     }
 
                     if (configHandler.config.EnemyAlliancesList.Contains(value.Alliance, StringComparer.OrdinalIgnoreCase))
                     {
-                        if (Convert.ToBoolean(configHandler.config.EnemyAlliancesList[0]))
-                            PlayBeep(Convert.ToInt32(configHandler.config.EnemyAlliancesList[5]));
+                        if (Convert.ToBoolean(configHandler.config.EnemyAlliance[0]))
+                            PlayBeep(Convert.ToInt32(configHandler.config.EnemyAlliance[5]));
                         return Task.CompletedTask;
                     }
                 }
@@ -173,9 +175,21 @@ namespace VRise.Radar.Packets.Handlers
             return Task.CompletedTask;
         }
 
+        // Minimum gap between two alert beeps. A group entering view sends one NewCharacter
+        // per player within milliseconds; without this the sound restarts for each of them.
+        // 500 ms = OpenRadar's default settingAlertSoundCooldown (SettingsRegistry.js).
+        private static readonly long BeepCooldownTicks = Stopwatch.Frequency / 2;
+        private static long lastBeepTimestamp = long.MinValue / 2;
+
         private void PlayBeep(int play)
         {
             if (play == 0) return;
+
+            // Handlers may run concurrently: only the caller that wins the exchange plays.
+            long now = Stopwatch.GetTimestamp();
+            long last = Interlocked.Read(ref lastBeepTimestamp);
+            if (now - last < BeepCooldownTicks) return;
+            if (Interlocked.CompareExchange(ref lastBeepTimestamp, now, last) != last) return;
 
             player.Play();
         }

@@ -6,13 +6,13 @@ using VRise.Radar.GameObjects.Dungeons;
 using VRise.Radar.GameObjects.FishNodes;
 using VRise.Radar.GameObjects.GatedWisps;
 using VRise.Radar.GameObjects.LootChests;
-using Albion.Network;
+using VRise.Network;
 using System.Threading.Tasks;
 
 namespace VRise.Radar.Packets.Handlers
 {
-    // See ClientPerformanceStatsEvent for why this is the reliable "current cluster"
-    // signal for ordinary zone-to-zone movement.
+    // See ClientPerformanceStatsEvent for why this is a non-authoritative FALLBACK signal —
+    // reliable but reports the cluster the player just left, one transition behind.
     class ClientPerformanceStatsRequestHandler : RequestPacketHandler<ClientPerformanceStatsEvent>
     {
         private readonly LocalPlayerHandler localPlayerHandler;
@@ -38,7 +38,11 @@ namespace VRise.Radar.Packets.Handlers
 
         protected override Task OnActionAsync(ClientPerformanceStatsEvent value)
         {
-            if (localPlayerHandler.ChangeCluster(value.LocationId))
+            // isAuthoritative: false — see ClientPerformanceStatsEvent. LocalPlayerHandler
+            // ignores this call outright while a Join/ChangeCluster/GetClusterMapInfo id is
+            // still within its grace window, so this can only ever set a name when nothing
+            // more trustworthy has reported one recently.
+            if (localPlayerHandler.ChangeCluster(value.LocationId, null, isAuthoritative: false))
             {
                 playersHandler.Clear();
                 harvestablesHandler.Clear();

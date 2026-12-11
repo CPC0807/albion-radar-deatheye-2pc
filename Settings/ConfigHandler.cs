@@ -1,5 +1,6 @@
 ﻿using VRise.Tools;
 using Newtonsoft.Json;
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
@@ -57,8 +58,9 @@ namespace VRise.Settings
             try
             {
                 config = JsonConvert.DeserializeObject<Config>(File.ReadAllText(Pathfinder.mainFolder + "\\" + selectedConfig + ".cfg"));
+                MigrateConfig();
             }
-            catch 
+            catch
             {
                 CreateConfig(selectedConfig);
                 config = JsonConvert.DeserializeObject<Config>(File.ReadAllText(Pathfinder.mainFolder + "\\" + selectedConfig + ".cfg"));
@@ -69,6 +71,24 @@ namespace VRise.Settings
         {
             CreateConfig(selectedConfig);
             config = JsonConvert.DeserializeObject<Config>(File.ReadAllText(Pathfinder.mainFolder + "\\" + selectedConfig + ".cfg"));
+        }
+
+        /// <summary>
+        /// Pads arrays that grew in newer versions (e.g. EquipmentParts gaining a Potion slot)
+        /// so configs saved by older versions of the app don't throw IndexOutOfRange.
+        /// </summary>
+        private void MigrateConfig()
+        {
+            if (config.EquipmentParts == null)
+            {
+                config.EquipmentParts = new bool[] { false, false, false, false, false, false, false, false, false };
+            }
+            else if (config.EquipmentParts.Length < 9)
+            {
+                var equipmentParts = config.EquipmentParts;
+                Array.Resize(ref equipmentParts, 9);
+                config.EquipmentParts = equipmentParts;
+            }
         }
 
         public async void SaveConfig()
@@ -231,7 +251,7 @@ namespace VRise.Settings
             settingsJson.ShowTrash = false;
             settingsJson.LinesCount = 0;
 
-            settingsJson.EquipmentParts = new bool[] { false, false, false, false, false, false, false, false };
+            settingsJson.EquipmentParts = new bool[] { false, false, false, false, false, false, false, false, false }; // 8 = Potion
 
             settingsJson.ItemsXoffset = 0;
             settingsJson.ItemsYoffset = 0;

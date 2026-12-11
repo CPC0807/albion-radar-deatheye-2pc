@@ -2,6 +2,8 @@
 using VRise.Tools;
 using Newtonsoft.Json;
 using System;
+using System.Collections.Generic;
+using VRise.Radar.Sniffer;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -36,6 +38,73 @@ namespace VRise.Pages
 
             // Display initial status
             UpdateStatusDisplay();
+
+            LoadAdapters();
+        }
+
+        private const string AllAdaptersLabel = "All adapters (default)";
+
+        private void LoadAdapters()
+        {
+            try
+            {
+                var sniffer = PacketDeviceSelector.Instance;
+                var items = new List<object> { AllAdaptersLabel };
+                items.AddRange(PacketDeviceSelector.ListAdapters());
+                AdapterCombo.ItemsSource = items;
+
+                string selected = sniffer?.SelectedDeviceName;
+                AdapterCombo.SelectedItem = selected == null
+                    ? (object)AllAdaptersLabel
+                    : items.OfType<PacketDeviceSelector.AdapterInfo>().FirstOrDefault(a => a.Name == selected) ?? (object)AllAdaptersLabel;
+
+                if (sniffer != null)
+                    RecordBtnText.Text = sniffer.IsRecording ? "Stop Recording" : "Start Recording (.pcap)";
+            }
+            catch (Exception ex)
+            {
+                AdapterStatusTB.Text = "Cannot list adapters: " + ex.Message;
+            }
+        }
+
+        private void RefreshAdapters(object sender, RoutedEventArgs e) => LoadAdapters();
+
+        private void ApplyAdapter(object sender, RoutedEventArgs e)
+        {
+            var sniffer = PacketDeviceSelector.Instance;
+            if (sniffer == null) { AdapterStatusTB.Text = "Capture not started yet."; return; }
+
+            string name = (AdapterCombo.SelectedItem as PacketDeviceSelector.AdapterInfo)?.Name;
+            bool ok = sniffer.SwitchDevice(name);
+            AdapterStatusTB.Text = ok
+                ? "Capturing on: " + (AdapterCombo.SelectedItem?.ToString() ?? AllAdaptersLabel)
+                : "Could not open that adapter; previous capture kept.";
+        }
+
+        private void ToggleRecording(object sender, RoutedEventArgs e)
+        {
+            var sniffer = PacketDeviceSelector.Instance;
+            if (sniffer == null) { AdapterStatusTB.Text = "Capture not started yet."; return; }
+
+            try
+            {
+                if (sniffer.IsRecording)
+                {
+                    sniffer.StopRecording();
+                    RecordBtnText.Text = "Start Recording (.pcap)";
+                    AdapterStatusTB.Text = "Recording stopped.";
+                }
+                else
+                {
+                    string path = sniffer.StartRecording();
+                    RecordBtnText.Text = "Stop Recording";
+                    AdapterStatusTB.Text = "Recording to " + Path.GetFullPath(path);
+                }
+            }
+            catch (Exception ex)
+            {
+                AdapterStatusTB.Text = "Recording failed: " + ex.Message;
+            }
         }
 
         private void ConfigList_SelectionChanged(object sender, SelectionChangedEventArgs e)

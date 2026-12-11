@@ -20,19 +20,21 @@ namespace VRise.Radar.Drawers
 
         private readonly LocalPlayerHandler localPlayerHandler;
         private readonly PlayersHandler playersHandler;
+        private readonly PartyHandler partyHandler;
 
         private int yOffset = 0;
         private int startX = 0;
         private int xOffset = 0;
         private int lines = 0;
 
-        public ItemsDrawerer(Graphics gfx, ItemsOverlayBrushesDictionary radarOverlayBrushesDictionary, LocalPlayerHandler localPlayerHandler, PlayersHandler playersHandler)
+        public ItemsDrawerer(Graphics gfx, ItemsOverlayBrushesDictionary radarOverlayBrushesDictionary, LocalPlayerHandler localPlayerHandler, PlayersHandler playersHandler, PartyHandler partyHandler)
         {
             this.radarOverlayBrushesDictionary = radarOverlayBrushesDictionary;
             this.gfx = gfx;
 
             this.localPlayerHandler = localPlayerHandler;
             this.playersHandler = playersHandler;
+            this.partyHandler = partyHandler;
         }
 
         public async Task DrawAsync()
@@ -50,27 +52,24 @@ namespace VRise.Radar.Drawers
                     {
                         if (lines == configHandler.config.LinesCount) return;
 
+                        // Teammates (party, guild, alliance, or the custom friendly-name list)
+                        // never show an equipment list — their radar dot still shows normally
+                        // via PlayersDrawerer, this only affects the item breakdown drawn here.
+                        if (partyHandler.IsMember(p.Id))
+                            continue;
+
                         #region CUSTOM LISTS
 
                         if (configHandler.config.FriendlyLists)
                         {
                             if (configHandler.config.FriendlyPlayersList.Contains(p.Name, StringComparer.OrdinalIgnoreCase))
-                            {
-                                ItemsDrow(configHandler.config.FriendlyPlayer, p);
                                 continue;
-                            }
 
                             if (p.Guild == localPlayerHandler.localPlayer.Guild || configHandler.config.FriendlyGuildsList.Contains(p.Guild, StringComparer.OrdinalIgnoreCase))
-                            {
-                                ItemsDrow(configHandler.config.FriendlyGuild, p);
                                 continue;
-                            }
 
                             if (p.Alliance == localPlayerHandler.localPlayer.Alliance || configHandler.config.FriendlyAlliancesList.Contains(p.Alliance, StringComparer.OrdinalIgnoreCase))
-                            {
-                                ItemsDrow(configHandler.config.FriendlyAlliance, p);
                                 continue;
-                            }
                         }
 
                         if (configHandler.config.EnemyLists)
@@ -194,7 +193,7 @@ namespace VRise.Radar.Drawers
             yOffset += 25;
             xOffset = 0;
 
-            for (int i = 0; i < 8; i++)
+            for (int i = 0; i < player.Equipment.Items.Count && i < configHandler.config.EquipmentParts.Length; i++)
             {
                 if (!configHandler.config.EquipmentParts[i]) continue;
 
@@ -260,7 +259,7 @@ namespace VRise.Radar.Drawers
 
             yOffset += 25;
 
-            for (int i = 0; i < 8; i++)
+            for (int i = 0; i < player.Equipment.Items.Count && i < configHandler.config.EquipmentParts.Length; i++)
             {
                 if (!configHandler.config.EquipmentParts[i]) continue;
 

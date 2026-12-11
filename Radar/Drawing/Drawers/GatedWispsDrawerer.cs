@@ -1,4 +1,5 @@
 ﻿using VRise.Settings;
+using VRise.Radar.Drawing;
 using VRise.Radar.Drawing.OverlaySettings;
 using VRise.Radar.Utility;
 using System.Numerics;
@@ -38,7 +39,7 @@ namespace VRise.Radar.Drawers
                 {
                     foreach (GatedWisp w in wispInGateHandler.gatedWispsList.Values)
                     {
-                        Vector2 pos = (w.Position - localPlayerHandler.localPlayer.Position).Rotate();
+                        Vector2 pos = RadarSmoothing.Relative(SmoothKind.GatedWisp, w.Id, w.Position - localPlayerHandler.localPlayer.Position).Rotate();
 
                         gfx.DrawIconDot(brushesDictionary._brushes["Black"], brushesDictionary._mobsImages["MIST_GATE"], pos, Convert.ToSingle(configHandler.config.MistWisps[1]));
                     }

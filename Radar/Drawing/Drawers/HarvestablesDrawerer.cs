@@ -1,4 +1,5 @@
 ﻿using VRise.Settings;
+using VRise.Radar.Drawing;
 using VRise.Radar.Drawing.OverlaySettings;
 using VRise.Radar.Utility;
 using GameOverlay.Drawing;
@@ -39,7 +40,7 @@ namespace VRise.Radar.Drawers
                     {
                         if (!configHandler.config.HarvestableList.Contains($"T{h.Tier}-{h.Charge}-{h.Type}")) continue;
 
-                        Vector2 pos = (h.Position - localPlayerHandler.localPlayer.Position).Rotate();
+                        Vector2 pos = RadarSmoothing.Relative(SmoothKind.Harvestable, h.Id, h.Position - localPlayerHandler.localPlayer.Position).Rotate();
 
                         if (h.Count >= configHandler.config.StackFilter)
                         {

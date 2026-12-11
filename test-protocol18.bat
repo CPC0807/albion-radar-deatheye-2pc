@@ -4,10 +4,9 @@ echo Protocol 18 Test Build
 echo ========================================
 echo.
 
-set MSBUILD="C:\Program Files\Microsoft Visual Studio\2022\Community\MSBuild\Current\Bin\MSBuild.exe"
 
 echo [1/2] Building...
-%MSBUILD% DEATHEYE.sln /t:Build /p:Configuration=Debug /p:Platform=AnyCPU /v:minimal /nologo
+dotnet build DEATHEYE.sln -c Debug -v:minimal -nologo
 
 if %ERRORLEVEL% NEQ 0 (
     echo.

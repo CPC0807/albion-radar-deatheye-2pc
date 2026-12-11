@@ -1,4 +1,4 @@
-﻿using Albion.Network;
+﻿using VRise.Network;
 using VRise.Radar.Utility;
 using System;
 using System.Collections.Generic;
@@ -21,7 +21,12 @@ namespace VRise.Radar.Packets.Handlers
                     ? Additions.fromFArray(pos)
                     : Vector2.Zero;
 
-                Type = parameters.ContainsKey(offsets[2]) ? parameters[offsets[2]] as string : "NULL";
+                Type = parameters.ContainsKey(offsets[2]) ? parameters[offsets[2]] as string : null;
+                // OpenRadar DungeonsHandler.js: the Mists portal name moved to [16] (Dragonfire).
+                if (string.IsNullOrEmpty(Type) && parameters.TryGetValue(16, out object alt))
+                    Type = alt as string;
+                if (string.IsNullOrEmpty(Type))
+                    Type = "NULL";
 
                 Charges = parameters.ContainsKey(offsets[3]) ? Convert.ToInt32(parameters[offsets[3]]) : 0;
             }

@@ -1,7 +1,9 @@
-﻿using Albion.Network;
+﻿using VRise.Network;
 using PacketDotNet;
 using SharpPcap;
 using System;
+using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Net;
 using System.Reflection;
@@ -15,21 +17,64 @@ namespace VRise.Radar.Sniffer
     [Obfuscation(Feature = "mutation", Exclude = false)]
     public class PacketDeviceSelector
     {
-        private readonly IPhotonReceiver photonReceiver;
         private readonly int gamePort;
         private PhotonParser photonParser;
-        private static bool _debuggedEventConstructors = false;
-        private static bool _debuggedRequestConstructors = false;
-        private static bool _debuggedResponseConstructors = false;
+        private readonly NetworkConfig networkConfig;
 
-        public PacketDeviceSelector(IPhotonReceiver photonReceiver, int gamePort = 5050)
+        // Devices currently capturing. Guarded by devicesLock (UI thread switches, capture threads read).
+        private readonly List<ICaptureDevice> openDevices = new List<ICaptureDevice>();
+        private readonly object devicesLock = new object();
+
+        // Optional raw capture to a .pcap file (for replaying into PhotonParser later).
+        private CaptureFileWriterDevice recorder;
+        private readonly object recorderLock = new object();
+
+        /// <summary>Set in the constructor so the settings page can reach the running sniffer.</summary>
+        public static PacketDeviceSelector Instance { get; private set; }
+
+        public PacketDeviceSelector(IPacketDispatcher dispatcher, NetworkConfig networkConfig)
         {
-            this.photonReceiver = photonReceiver;
-            this.gamePort = gamePort;
-            this.photonParser = new PhotonParser(photonReceiver);
+            this.networkConfig = networkConfig ?? new NetworkConfig();
+            this.gamePort = this.networkConfig.GamePort;
+            this.photonParser = new PhotonParser(dispatcher);
+            Instance = this;
+            // pcap_dump buffers: close the file on exit or the tail of a recording is lost.
+            AppDomain.CurrentDomain.ProcessExit += (_, __) => StopRecording();
 
             Console.WriteLine("[PacketDeviceSelector] Using Protocol 18 PhotonParser");
         }
+
+        public sealed class AdapterInfo
+        {
+            public string Name { get; set; }
+            public string Description { get; set; }
+            public AdapterCategory Category { get; set; }
+            public override string ToString() =>
+                $"[{Category}] {(string.IsNullOrEmpty(Description) ? Name : Description)}";
+        }
+
+        /// <summary>Capture-capable adapters, most likely game adapter first (OpenRadar ranking).</summary>
+        public static List<AdapterInfo> ListAdapters()
+        {
+            var list = CaptureDeviceList.Instance
+                .OfType<ILiveDevice>()
+                .Where(IsCandidate)
+                .Select(d => new AdapterInfo
+                {
+                    Name = d.Name,
+                    Description = d.Description,
+                    Category = AdapterCategorizer.Categorize(d.Name, d.Description)
+                });
+            return AdapterCategorizer.Rank(list, a => a.Name, a => a.Description);
+        }
+
+        /// <summary>Name of the adapter being captured, or null when capturing on all of them.</summary>
+        public string SelectedDeviceName => string.IsNullOrEmpty(networkConfig.CaptureDevice) ? null : networkConfig.CaptureDevice;
+
+        private static bool IsCandidate(ILiveDevice device) =>
+            device.MacAddress != null ||
+            // capture loopback too
+            ((device as LibPcapLiveDevice)?.Addresses?.Any(e => e.Addr.ipAddress?.Equals(IPAddress.Loopback) ?? false) ?? false);
 
         public void Start()
         {
@@ -51,18 +96,14 @@ namespace VRise.Radar.Sniffer
                     }
                 }
 
-                foreach (ILiveDevice device in devices)
-                {
-                   if (device.MacAddress != null ||
-                       // capture loopback too
-                       ((device as LibPcapLiveDevice)?.Addresses?.Any(e => e.Addr.ipAddress?.Equals(IPAddress.Loopback) ?? false) ?? false))
-                   {
-                       PacketEvent(device);
-                   }
-                }
+                foreach (var adapter in ListAdapters())
+                    Console.WriteLine($"[PacketDeviceSelector] Adapter: {adapter} ({adapter.Name})");
+
+                OpenDevices(SelectedDeviceName);
             }
             catch (Exception e)
             {
+                ParseErrorLogger.Log("PacketDeviceSelector.Start", e);
                 if (System.Globalization.CultureInfo.CurrentCulture.ToString() == "ru-RU")
                 {
                     MessageBox.Show("Установи NPCAP \nНе трогай галки при установке!");
@@ -73,6 +114,85 @@ namespace VRise.Radar.Sniffer
                     MessageBox.Show("Install NPCAP \nDon't change the checkboxes!");
                     Environment.Exit(0);
                 }
+            }
+        }
+
+        /// <summary>
+        /// Switches capture to one adapter (by pcap name), or to every candidate adapter when
+        /// <paramref name="deviceName"/> is null/empty, without restarting the radar. The choice is
+        /// saved to network_config.json. Returns false (and keeps the old capture) if the adapter
+        /// is gone or cannot be opened.
+        /// </summary>
+        public bool SwitchDevice(string deviceName)
+        {
+            lock (devicesLock)
+            {
+                if (!string.IsNullOrEmpty(deviceName) &&
+                    !CaptureDeviceList.Instance.OfType<ILiveDevice>().Any(d => d.Name == deviceName))
+                    return false;
+
+                CloseDevices();
+                try
+                {
+                    OpenDevices(deviceName);
+                }
+                catch (Exception ex)
+                {
+                    ParseErrorLogger.Log("PacketDeviceSelector.SwitchDevice", ex);
+                    CloseDevices();
+                    OpenDevices(SelectedDeviceName); // back to the previous choice
+                    return false;
+                }
+
+                networkConfig.CaptureDevice = deviceName ?? "";
+                networkConfig.Save();
+                return true;
+            }
+        }
+
+        private void OpenDevices(string deviceName)
+        {
+            lock (devicesLock)
+            {
+                // Fresh list: CaptureDeviceList.Instance is cached; New() rescans (hot-plugged adapters).
+                var devices = CaptureDeviceList.New().OfType<ILiveDevice>().Where(IsCandidate).ToList();
+                var selected = string.IsNullOrEmpty(deviceName)
+                    ? devices
+                    : devices.Where(d => d.Name == deviceName).ToList();
+
+                if (!string.IsNullOrEmpty(deviceName) && selected.Count == 0)
+                {
+                    ParseErrorLogger.LogWarning("PacketDeviceSelector",
+                        $"configured capture_device '{deviceName}' not found; capturing on all adapters");
+                    selected = devices;
+                }
+
+                foreach (var device in selected)
+                    PacketEvent(device);
+
+                Console.WriteLine($"[PacketDeviceSelector] Capturing on {openDevices.Count} adapter(s)" +
+                                  (string.IsNullOrEmpty(deviceName) ? " (all)" : $" ({deviceName})"));
+            }
+        }
+
+        private void CloseDevices()
+        {
+            lock (devicesLock)
+            {
+                foreach (var device in openDevices)
+                {
+                    try
+                    {
+                        device.OnPacketArrival -= Device_OnPacketArrival;
+                        device.StopCapture();
+                        device.Close();
+                    }
+                    catch (Exception ex)
+                    {
+                        ParseErrorLogger.Log("PacketDeviceSelector.CloseDevices", ex);
+                    }
+                }
+                openDevices.Clear();
             }
         }
 
@@ -89,10 +209,68 @@ namespace VRise.Radar.Sniffer
                 device.Filter = $"udp and port {gamePort}";
                 device.OnPacketArrival += Device_OnPacketArrival;
                 device.StartCapture();
+                openDevices.Add(device);
             }
         }
 
-        private Protocol18ReceiverBridge protocol18Bridge;
+        public bool IsRecording
+        {
+            get { lock (recorderLock) return recorder != null; }
+        }
+
+        /// <summary>Starts writing every captured game packet to a .pcap file. Returns the path.</summary>
+        public string StartRecording(string directory = "captures")
+        {
+            lock (recorderLock)
+            {
+                if (recorder != null) return recorder.Name;
+
+                Directory.CreateDirectory(directory);
+                string path = Path.Combine(directory, $"albion_{DateTime.Now:yyyyMMdd_HHmmss}.pcap");
+                var writer = new CaptureFileWriterDevice(path);
+                // Link type of the first open adapter (Ethernet for every Npcap adapter in practice).
+                var link = openDevices.FirstOrDefault()?.LinkType ?? LinkLayers.Ethernet;
+                writer.Open(new DeviceConfiguration { LinkLayerType = link });
+                recorder = writer;
+                Console.WriteLine($"[PacketDeviceSelector] Recording to {path}");
+                return path;
+            }
+        }
+
+        public void StopRecording()
+        {
+            lock (recorderLock)
+            {
+                if (recorder == null) return;
+                try { recorder.Close(); }
+                catch (Exception ex) { ParseErrorLogger.Log("PacketDeviceSelector.StopRecording", ex); }
+                Console.WriteLine($"[PacketDeviceSelector] Recording stopped: {recorder.Name}");
+                recorder = null;
+            }
+        }
+
+        /// <summary>
+        /// Feeds a recorded .pcap file through the same parser and handlers as live traffic.
+        /// Returns the number of game packets replayed. Used by tests and for offline debugging.
+        /// </summary>
+        public static int Replay(string pcapPath, PhotonParser parser, int gamePort)
+        {
+            int count = 0;
+            using (var reader = new CaptureFileReaderDevice(pcapPath))
+            {
+                reader.Open();
+                reader.Filter = $"udp and port {gamePort}";
+                while (reader.GetNextPacket(out PacketCapture capture) == GetPacketStatus.PacketRead)
+                {
+                    var raw = capture.GetPacket();
+                    var udp = Packet.ParsePacket(raw.LinkLayerType, raw.Data).Extract<UdpPacket>();
+                    if (udp?.PayloadData == null || udp.PayloadData.Length == 0) continue;
+                    parser.ReceivePacket(udp.PayloadData);
+                    count++;
+                }
+            }
+            return count;
+        }
 
         private void Device_OnPacketArrival(object sender, PacketCapture e)
         {
@@ -103,228 +281,14 @@ namespace VRise.Radar.Sniffer
                 if (packet != null && packet.PayloadData != null && packet.PayloadData.Length > 0)
                 {
                     // Use our custom Protocol 18 PhotonParser instead of Albion.Network's Protocol 16 parser
-                    photonParser.ReceivePacket(packet.PayloadData);
-                    return;
-
-                    /* DISABLED: Old Protocol18Bridge approach with reflection
-                    // Initialize bridge once
-                    if (protocol18Bridge == null)
+                    if (recorder != null)
                     {
-                        protocol18Bridge = new Protocol18ReceiverBridge(photonReceiver);
-
-                        // Set up callbacks to invoke handlers using reflection
-                        protocol18Bridge.OnEvent = (code, parameters) =>
-                        {
-                            Console.WriteLine($"[Protocol18Bridge] Event {code} with {parameters.Count} parameters");
-
-                            try
-                            {
-                                var assembly = typeof(IPhotonReceiver).Assembly;
-                                var eventPacketType = assembly.GetType("Albion.Network.EventPacket");
-                                if (eventPacketType != null)
-                                {
-                                    // Debug: Print available constructors (only once)
-                                    if (!_debuggedEventConstructors)
-                                    {
-                                        Console.WriteLine("[DEBUG] EventPacket constructors:");
-                                        foreach (var ctor in eventPacketType.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance))
-                                        {
-                                            var ps = ctor.GetParameters();
-                                            Console.WriteLine($"  Constructor({string.Join(", ", ps.Select(p => p.ParameterType.Name + " " + p.Name))})");
-                                        }
-                                        _debuggedEventConstructors = true;
-                                    }
-
-                                    // Try different constructor signatures
-                                    object eventPacket = null;
-
-                                    try
-                                    {
-                                        // Try: EventPacket(Dictionary<byte, object> parameters)
-                                        eventPacket = Activator.CreateInstance(eventPacketType, parameters);
-                                    }
-                                    catch (Exception ex1)
-                                    {
-                                        Console.WriteLine($"[DEBUG] EventPacket(params) failed: {ex1.Message}");
-                                        try
-                                        {
-                                            // Try: EventPacket() with Parameters property setter
-                                            eventPacket = Activator.CreateInstance(eventPacketType);
-                                            var parametersProperty = eventPacketType.GetProperty("Parameters");
-                                            if (parametersProperty != null && parametersProperty.CanWrite)
-                                            {
-                                                parametersProperty.SetValue(eventPacket, parameters);
-                                            }
-                                        }
-                                        catch (Exception ex2)
-                                        {
-                                            Console.WriteLine($"[DEBUG] EventPacket() failed: {ex2.Message}");
-                                            // Try: EventPacket() with Parameters field
-                                            eventPacket = Activator.CreateInstance(eventPacketType);
-                                            var parametersField = eventPacketType.GetField("Parameters",
-                                                BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
-                                            if (parametersField != null)
-                                            {
-                                                parametersField.SetValue(eventPacket, parameters);
-                                            }
-                                        }
-                                    }
-
-                                    if (eventPacket != null)
-                                    {
-                                        // Invoke ReceiveEvent method
-                                        var receiveEventMethod = photonReceiver.GetType().GetMethod("ReceiveEvent",
-                                            BindingFlags.NonPublic | BindingFlags.Instance);
-
-                                        if (receiveEventMethod != null)
-                                        {
-                                            receiveEventMethod.Invoke(photonReceiver, new[] { eventPacket });
-                                        }
-                                    }
-                                }
-                            }
-                            catch (Exception ex)
-                            {
-                                Console.WriteLine($"[Protocol18Bridge] Error invoking event handler: {ex.Message}");
-                            }
-                        };
-
-                        protocol18Bridge.OnRequest = (opCode, parameters) =>
-                        {
-                            Console.WriteLine($"[Protocol18Bridge] Request {opCode} with {parameters.Count} parameters");
-
-                            try
-                            {
-                                var assembly = typeof(IPhotonReceiver).Assembly;
-                                var requestPacketType = assembly.GetType("Albion.Network.RequestPacket");
-                                if (requestPacketType != null)
-                                {
-                                    object requestPacket = null;
-
-                                    try
-                                    {
-                                        requestPacket = Activator.CreateInstance(requestPacketType, parameters);
-                                    }
-                                    catch
-                                    {
-                                        try
-                                        {
-                                            requestPacket = Activator.CreateInstance(requestPacketType);
-                                            var parametersProperty = requestPacketType.GetProperty("Parameters");
-                                            if (parametersProperty != null && parametersProperty.CanWrite)
-                                            {
-                                                parametersProperty.SetValue(requestPacket, parameters);
-                                            }
-                                        }
-                                        catch
-                                        {
-                                            requestPacket = Activator.CreateInstance(requestPacketType);
-                                            var parametersField = requestPacketType.GetField("Parameters",
-                                                BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
-                                            if (parametersField != null)
-                                            {
-                                                parametersField.SetValue(requestPacket, parameters);
-                                            }
-                                        }
-                                    }
-
-                                    if (requestPacket != null)
-                                    {
-                                        var receiveRequestMethod = photonReceiver.GetType().GetMethod("ReceiveRequest",
-                                            BindingFlags.NonPublic | BindingFlags.Instance);
-
-                                        if (receiveRequestMethod != null)
-                                        {
-                                            receiveRequestMethod.Invoke(photonReceiver, new[] { requestPacket });
-                                        }
-                                    }
-                                }
-                            }
-                            catch (Exception ex)
-                            {
-                                Console.WriteLine($"[Protocol18Bridge] Error invoking request handler: {ex.Message}");
-                            }
-                        };
-
-                        protocol18Bridge.OnResponse = (opCode, returnCode, debugMsg, parameters) =>
-                        {
-                            Console.WriteLine($"[Protocol18Bridge] Response {opCode} (rc={returnCode}) with {parameters.Count} parameters");
-
-                            try
-                            {
-                                var assembly = typeof(IPhotonReceiver).Assembly;
-                                var responsePacketType = assembly.GetType("Albion.Network.ResponsePacket");
-                                if (responsePacketType != null)
-                                {
-                                    // Debug: Print available constructors (only once)
-                                    if (!_debuggedResponseConstructors)
-                                    {
-                                        Console.WriteLine("[DEBUG] ResponsePacket constructors:");
-                                        foreach (var ctor in responsePacketType.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance))
-                                        {
-                                            var ps = ctor.GetParameters();
-                                            Console.WriteLine($"  Constructor({string.Join(", ", ps.Select(p => p.ParameterType.Name + " " + p.Name))})");
-                                        }
-                                        _debuggedResponseConstructors = true;
-                                    }
-
-                                    object responsePacket = null;
-
-                                    try
-                                    {
-                                        responsePacket = Activator.CreateInstance(responsePacketType, parameters);
-                                    }
-                                    catch (Exception ex1)
-                                    {
-                                        Console.WriteLine($"[DEBUG] ResponsePacket(params) failed: {ex1.Message}");
-                                        try
-                                        {
-                                            responsePacket = Activator.CreateInstance(responsePacketType);
-                                            var parametersProperty = responsePacketType.GetProperty("Parameters");
-                                            if (parametersProperty != null && parametersProperty.CanWrite)
-                                            {
-                                                parametersProperty.SetValue(responsePacket, parameters);
-                                            }
-                                        }
-                                        catch (Exception ex2)
-                                        {
-                                            Console.WriteLine($"[DEBUG] ResponsePacket() failed: {ex2.Message}");
-                                            responsePacket = Activator.CreateInstance(responsePacketType);
-                                            var parametersField = responsePacketType.GetField("Parameters",
-                                                BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
-                                            if (parametersField != null)
-                                            {
-                                                parametersField.SetValue(responsePacket, parameters);
-                                            }
-                                        }
-                                    }
-
-                                    if (responsePacket != null)
-                                    {
-                                        var receiveResponseMethod = photonReceiver.GetType().GetMethod("ReceiveResponse",
-                                            BindingFlags.NonPublic | BindingFlags.Instance);
-
-                                        if (receiveResponseMethod != null)
-                                        {
-                                            receiveResponseMethod.Invoke(photonReceiver, new[] { responsePacket });
-                                        }
-                                    }
-                                }
-                            }
-                            catch (Exception ex)
-                            {
-                                Console.WriteLine($"[Protocol18Bridge] Error invoking response handler: {ex.Message}");
-                            }
-                        };
-
-                        protocol18Bridge.OnEncrypted = () =>
-                        {
-                            Console.WriteLine($"[Protocol18Bridge] Packet is encrypted");
-                        };
+                        lock (recorderLock)
+                            recorder?.Write(e.GetPacket());
                     }
 
-                    protocol18Bridge.ReceivePacket(packet.PayloadData);
-                    */ // End of DISABLED code
+                    photonParser.ReceivePacket(packet.PayloadData);
+                    return;
                 }
             }
             // Catch EVERYTHING. This callback runs on the libpcap capture thread;

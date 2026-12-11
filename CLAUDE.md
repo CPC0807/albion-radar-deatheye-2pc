@@ -14,23 +14,31 @@ VRise (formerly DEATHEYE) is a radar application for Albion Online designed to r
 ## Build Commands
 
 ### Building the Project
-```bash
-# Using MSBuild
-msbuild DEATHEYE.sln /p:Configuration=Release /p:Platform=AnyCPU
+`DEATHEYE.csproj` is an SDK-style project (still targets .NET Framework 4.8), so it builds with the dotnet CLI; Visual Studio 2022 can still open it.
 
-# Or for specific platforms
-msbuild DEATHEYE.sln /p:Configuration=Release /p:Platform=x64
-msbuild DEATHEYE.sln /p:Configuration=Debug /p:Platform=AnyCPU
+```bash
+dotnet build DEATHEYE.sln -c Debug
+dotnet build DEATHEYE.sln -c Release
+dotnet build DEATHEYE.csproj -c Release -p:Platform=x64   # x64 output
+dotnet clean DEATHEYE.sln -c Debug
 ```
+
+The `.bat` scripts (`quick-build.bat`, `rebuild.bat`, `COMPILE_AND_RUN.bat`, ...) wrap these commands.
 
 ### Build Output
 - Debug: `bin\Debug\`
 - Release: `bin\Release\`
 - x64: `bin\x64\Release\` or `bin\x64\Debug\`
-- The AfterBuild target automatically copies `ITEMS\` and `ao-bin-dumps\` directories to output
+- The `CopyGameData` target (runs after Build) copies `ITEMS\` and `ao-bin-dumps\` directories to output
+
+### Project File Notes
+- All `*.cs` / `*.xaml` files are included automatically (no need to add new files to the csproj). Files that must NOT compile are listed as `<Compile Remove=... />` (e.g. `inspect_constructors.cs`, `DebugAllEventsHandler.cs`, `BruteForceKeySync*.cs`); remove the line to compile one again.
+- NuGet packages use `PackageReference` (no `packages.config`). Non-NuGet DLLs (GameOverlay, SharpDX, Wpf.Ui, System.Drawing.Common) are referenced from `packages\*.dll`.
+- Image/font files used by XAML must be listed as `<Resource Include=... />`.
+- `Properties\Resources.resx` holds binary resources, so the project references `System.Resources.Extensions` (`GenerateResourceUsePreserializedResources`); `System.Resources.Extensions.dll` ships next to `VRise.exe`.
 
 ### Prerequisites
-1. .NET Framework 4.8 SDK
+1. .NET SDK 6+ (the .NET Framework 4.8 reference assemblies come from NuGet; the .NET Framework 4.8 runtime is needed to run)
 2. npcap (for packet capture) - https://npcap.com/
 3. Required external data (not in repository):
    - `ITEMS\` directory with item images
@@ -55,10 +63,10 @@ msbuild DEATHEYE.sln /p:Configuration=Debug /p:Platform=AnyCPU
 
 **NetworkConfig** ([Radar\Packets\Sniffer\NetworkConfig.cs](Radar/Packets/Sniffer/NetworkConfig.cs)): Simple port configuration
 - Loads from `network_config.json`
-- Only configures `game_port` (5056 or 5050 depending on region)
+- `game_port` (5056 or 5050 depending on region) and `capture_device` (Npcap device name; empty = all adapters). The Config page lists adapters (ranked like OpenRadar), switches capture live and can record a `.pcap`
 - Auto-creates default config if missing
 
-**Photon Protocol**: Uses Albion.Network (v5.0.1) and PhotonPackageParser (v4.1.0) libraries to decode Photon protocol packets. Packet handlers follow naming pattern `[EventName]Event.cs` + `[EventName]EventHandler.cs` in `Radar\Packets\Handlers\`.
+**Photon Protocol**: Own Protocol 18 parser (`Radar\Packets\Photon\PhotonParser.cs`, `Protocol18Deserializer.cs`) feeds `VRise.Network` (`Radar\Packets\Dispatch\PacketDispatch.cs`), which replaced the Albion.Network package (same handler API: handlers tried in reverse registration order, first match wins). `PhotonParser.ReceivePacket` is serialized with a lock. Packet handlers follow naming pattern `[EventName]Event.cs` + `[EventName]EventHandler.cs` in `Radar\Packets\Handlers\`.
 
 ### Handler System
 

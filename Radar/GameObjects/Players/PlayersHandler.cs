@@ -129,7 +129,10 @@ namespace VRise.Radar.GameObjects.Players
             lock (playersList)
             {
                 if (playersList.TryGetValue(id, out Player player))
+                {
                     player.IsMounted = IsMounted;
+                    player.LastSeenUtc = DateTime.UtcNow;
+                }
             }
         }
 
@@ -138,7 +141,10 @@ namespace VRise.Radar.GameObjects.Players
             lock (playersList)
             {
                 if (playersList.TryGetValue(id, out Player player))
+                {
                     player.Health.Value = health;
+                    player.LastSeenUtc = DateTime.UtcNow;
+                }
             }
         }
 
@@ -147,7 +153,10 @@ namespace VRise.Radar.GameObjects.Players
             lock (playersList)
             {
                 if (playersList.TryGetValue(id, out Player player))
+                {
                     player.Faction = faction;
+                    player.LastSeenUtc = DateTime.UtcNow;
+                }
             }
         }
 
@@ -171,6 +180,7 @@ namespace VRise.Radar.GameObjects.Players
                 {
                     player.Equipment = LoadEquipment(equipment);
                     player.Spells = spells;
+                    player.LastSeenUtc = DateTime.UtcNow;
                 }
             }
         }
@@ -180,7 +190,10 @@ namespace VRise.Radar.GameObjects.Players
             lock (playersList)
             {
                 if (playersList.TryGetValue(id, out Player player))
+                {
                     player.Health = health;
+                    player.LastSeenUtc = DateTime.UtcNow;
+                }
             }
         }
 
@@ -267,6 +280,10 @@ namespace VRise.Radar.GameObjects.Players
                 Vector2 position = new Vector2(pos[0], pos[1]);
                 Vector2 newPosition = new Vector2(newPos[0], newPos[1]);
 
+                // Undecodable position: keep the last good one instead of drawing NaN.
+                if (!Additions.IsFinite(position) || !Additions.IsFinite(newPosition))
+                    return;
+
                 #if DEBUG
                 // 檢測異常的座標值（已註解避免控制台太亂）
                 bool isAbnormal = false;
@@ -300,6 +317,7 @@ namespace VRise.Radar.GameObjects.Players
                     player.Speed = speed;
                     player.Time = time;
                     player.NewPosition = newPosition;
+                    player.LastSeenUtc = DateTime.UtcNow;
 
                     #if DEBUG
                     // Debug: 位置信息（已註解避免控制台太亂）
@@ -321,7 +339,7 @@ namespace VRise.Radar.GameObjects.Players
 
         private Equipment LoadEquipment(int[] values)
         {
-            Array.Resize(ref values, 8); //0-7
+            Array.Resize(ref values, 9); //0-7 equipment slots, 8 = potion
 
             Equipment equipment = new Equipment();
 
@@ -348,10 +366,11 @@ namespace VRise.Radar.GameObjects.Players
 
         private int GetItemPower(List<PlayerItems> items)
         {
+            // Bag (5), Mount (7) and Potion (8) don't count towards item power
             if (items[0].Name.Contains("2H"))
-                return items.FindAll(x => x != items[5] && x != items[7]).Sum(x => x.Itempower) / 5;
+                return items.FindAll(x => x != items[5] && x != items[7] && x != items[8]).Sum(x => x.Itempower) / 5;
 
-            return items.FindAll(x => x != items[5] && x != items[7]).Sum(x => x.Itempower) / 6;
+            return items.FindAll(x => x != items[5] && x != items[7] && x != items[8]).Sum(x => x.Itempower) / 6;
         }
     }
 }

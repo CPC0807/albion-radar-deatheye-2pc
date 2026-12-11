@@ -1,4 +1,4 @@
-﻿using Albion.Network;
+﻿using VRise.Network;
 using VRise.Radar.Utility;
 using System;
 using System.Collections.Generic;
@@ -19,6 +19,10 @@ namespace VRise.Radar.Packets.Handlers
                     ? Additions.fromFArray(pos)
                     : Vector2.Zero;
                 Name = parameters.ContainsKey(offsets[2]) ? parameters[offsets[2]] as string ?? "UNKNOWN" : "UNKNOWN";
+                // OpenRadar ChestsHandler.js: Mists chests carry the real name at [4].
+                if (Name.IndexOf("mist", StringComparison.OrdinalIgnoreCase) >= 0
+                    && parameters.TryGetValue(4, out object mistName) && mistName is string s && s.Length > 0)
+                    Name = s;
                 EnchLvl = 0;
             }
             catch (Exception ex)

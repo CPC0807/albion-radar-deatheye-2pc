@@ -28,10 +28,10 @@ All code has been written and is ready to compile and test.
 cd "c:\test\ubuntu\shared\code\albion-radar-deatheye-2pc"
 
 # Clean and build
-"C:\Program Files\Microsoft Visual Studio\2022\Community\MSBuild\Current\Bin\MSBuild.exe" DEATHEYE.sln /t:Clean,Build /p:Configuration=Debug /p:Platform=AnyCPU
+dotnet build DEATHEYE.sln -c Debug --no-incremental
 
 # Or for Release
-"C:\Program Files\Microsoft Visual Studio\2022\Community\MSBuild\Current\Bin\MSBuild.exe" DEATHEYE.sln /t:Clean,Build /p:Configuration=Release /p:Platform=AnyCPU
+dotnet build DEATHEYE.sln -c Release --no-incremental
 ```
 
 ## ✅ What to Check After Building
@@ -112,10 +112,7 @@ System.NullReferenceException: ...
 Radar\Packets\Photon\Protocol18Deserializer.cs
 ```
 
-And is listed in `DEATHEYE.csproj`:
-```xml
-<Compile Include="Radar\Packets\Photon\Protocol18Deserializer.cs" />
-```
+All `.cs` files are compiled automatically; make sure it is not listed as `<Compile Remove=... />` in `DEATHEYE.csproj`.
 
 ### Error: "Using directive for 'PhotonPackageParser' is unnecessary"
 
@@ -125,7 +122,7 @@ And is listed in `DEATHEYE.csproj`:
 
 **Fix**: Restore NuGet packages:
 ```bash
-nuget restore DEATHEYE.sln
+dotnet restore DEATHEYE.sln
 ```
 
 Or in Visual Studio: Right-click solution → Restore NuGet Packages
@@ -249,7 +246,7 @@ Your radar is working correctly if:
 
 - First build may take longer (compiling all dependencies)
 - Subsequent builds are much faster (incremental)
-- Clean build if you encounter weird errors: `msbuild /t:Clean`
+- Clean build if you encounter weird errors: `dotnet clean DEATHEYE.sln`
 - Debug builds are larger but easier to debug
 - Release builds are optimized for performance
 

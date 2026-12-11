@@ -45,6 +45,10 @@ namespace VRise.Radar.GameObjects.Players
 
         public Equipment Equipment { get; set; }
         public int[] Spells { get; set; }
+
+        // Last time any packet about this entity arrived (creation counts). Used by
+        // StaleEntityCleaner to drop entities whose Leave event was missed.
+        public DateTime LastSeenUtc { get; set; } = DateTime.UtcNow;
     }
 
     [Obfuscation(Feature = "renaming", Exclude = true, ApplyToMembers = true)]

@@ -28,5 +28,8 @@
         public int NewWispGate { get; set; }
         public int WispGateOpened { get; set; }
         public int KeySync { get; set; }
+        public int PartyPlayerJoined { get; set; }
+        public int PartyPlayerLeft { get; set; }
+        public int MistsUseStaticEntrance { get; set; }
     }
 }

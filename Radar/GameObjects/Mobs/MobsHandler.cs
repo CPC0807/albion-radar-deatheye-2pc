@@ -46,7 +46,6 @@ namespace VRise.Radar.GameObjects.Mobs
                     Console.WriteLine($"  Raw typeId: {rawTypeId}");
                     Console.WriteLine($"  Calculated typeId: {typeId}");
                     Console.WriteLine($"  Loaded mob count: {mobInfos.Count}");
-                    Console.WriteLine($"  Active offset: {Init.MobTypeIdOffset}");
                     return;
                 }
 
@@ -73,6 +72,10 @@ namespace VRise.Radar.GameObjects.Mobs
         {
             var position = new Vector2(BitConverter.ToSingle(positionBytes, 4), BitConverter.ToSingle(positionBytes, 0));
             var newPosition = new Vector2(BitConverter.ToSingle(newPositionBytes, 4), BitConverter.ToSingle(newPositionBytes, 0));
+
+            // Undecodable position: keep the last good one instead of drawing NaN.
+            if (!Additions.IsFinite(position) || !Additions.IsFinite(newPosition))
+                return;
             
             lock (mobsList)
             {
@@ -82,6 +85,7 @@ namespace VRise.Radar.GameObjects.Mobs
                     mob.Speed = speed;
                     mob.Time = time;
                     mob.NewPosition = newPosition;
+                    mob.LastSeenUtc = DateTime.UtcNow;
                 }
             } 
         }
@@ -122,6 +126,7 @@ namespace VRise.Radar.GameObjects.Mobs
                 if (mobsList.TryGetValue(mobId, out Mob mob))
                 {
                     mob.Charge = charge;
+                    mob.LastSeenUtc = DateTime.UtcNow;
                 }
             }
                 
@@ -134,6 +139,7 @@ namespace VRise.Radar.GameObjects.Mobs
                 if (mobsList.TryGetValue(id, out Mob mob))
                 {
                     mob.Health.Value = health;
+                    mob.LastSeenUtc = DateTime.UtcNow;
                 }
             }
         }

@@ -7,7 +7,7 @@ using VRise.Radar.GameObjects.Dungeons;
 using VRise.Radar.GameObjects.FishNodes;
 using VRise.Radar.GameObjects.GatedWisps;
 using VRise.Radar.GameObjects.LootChests;
-using Albion.Network;
+using VRise.Network;
 using System.Threading.Tasks;
 
 namespace VRise.Radar.Packets.Handlers

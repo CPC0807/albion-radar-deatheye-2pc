@@ -8,7 +8,7 @@ using VRise.Radar.GameObjects.Harvestables;
 using VRise.Radar.GameObjects.Mobs;
 using VRise.Radar.GameObjects.Players;
 using VRise.Radar.Packets.Handlers;
-using Albion.Network;
+using VRise.Network;
 using System.Threading;
 using VRise.Radar.Sniffer;
 using VRise.Radar.Drawing.Overlays;
@@ -28,6 +28,7 @@ namespace VRise.Radar
     {
         private readonly LocalPlayerHandler localPlayerHandler;
         private readonly PlayersHandler playersHandler;
+        private readonly PartyHandler partyHandler;
         private readonly HarvestablesHandler harvestablesHandler;
         private readonly MobsHandler mobsHandler;
         private readonly DungeonsHandler dungeonsHandler;
@@ -37,15 +38,21 @@ namespace VRise.Radar
 
         private readonly PacketDeviceSelector packetSniffer;
         private readonly Thread globalTimer, radarOverlay, itemsOverlay, infoOverlay;
+        private readonly StaleEntityCleaner staleEntityCleaner;
 
-        private IPhotonReceiver photonReceiver;
+        private IPacketDispatcher photonReceiver;
         private NetworkConfig networkConfig;
 
         public static PacketIndexes PacketIndexes;
         public static PacketOffsets PacketOffsets;
 
-        // 動態檢測的 Mob Offset（在初始化時自動計算）
-        public static int MobTypeIdOffset { get; private set; }
+        // Server mob typeId = index of the mob in ao-bin-dumps/mobs.xml + 16. Constant: when SBI
+        // inserts mobs, the server ids and the XML indexes move together. Same rule as OpenRadar
+        // (web/scripts/data/MobsDatabase.js OFFSET = 16), which cross-checked it against 6469
+        // captured NewMob events with zero outliers (docs/technical/DEATHEYE_ANALYSIS.md).
+        public const int MobTypeIdOffset = 16;
+
+        public static int ResolveMobTypeId(int rawTypeId) => rawTypeId - MobTypeIdOffset;
 
         public Init()
         {
@@ -76,6 +83,8 @@ namespace VRise.Radar
                 "Can't load ao-bin-dumps/items.xml"
             );
 
+            partyHandler = new PartyHandler();
+
             harvestablesHandler = Diagnostics.DoVital(() =>
                     new HarvestablesHandler(HarvestableData.Load("ao-bin-dumps/harvestables.xml"),
                         localPlayerHandler),
@@ -87,20 +96,6 @@ namespace VRise.Radar
                     MobData.Load("ao-bin-dumps/mobs.xml"),
                 "Can't load ao-bin-dumps/mobs.xml"
             );
-
-            // 執行動態 Offset 檢測，檢測失敗時直接中止，避免錯誤映射靜默污染整個 mob 流程。
-            var offsetDetection = MobOffsetDetector.DetectOffset(mobInfos);
-            if (!offsetDetection.Success || !offsetDetection.DetectedOffset.HasValue)
-            {
-                Diagnostics.ReportFatal(MobOffsetDetector.BuildFailureMessage(offsetDetection));
-            }
-
-            MobTypeIdOffset = offsetDetection.DetectedOffset.Value;
-
-            if (!MobOffsetDetector.VerifyOffset(mobInfos, offsetDetection))
-            {
-                Diagnostics.ReportFatal("Mob offset verification failed after detection.\n\n" + offsetDetection.FormatSummary());
-            }
 
             mobsHandler = new MobsHandler(mobInfos);
 
@@ -122,16 +117,26 @@ namespace VRise.Radar
             // builder.AddHandler(new DebugAllEventsHandler());
             builder.AddEventHandler(new LeaveEventHandler(playersHandler, mobsHandler, dungeonsHandler,
                 fishNodesHandler, gatedWispsHandler, lootChestsHandler));
-            // --- Current-cluster tracking: three sources feeding the same LocalPlayerHandler.ChangeCluster,
-            // each covering a scenario the others don't (see CLUSTER_TRACKING.md for the full story):
-            //   1. ChangeCluster Response (41) — real zone-server reconnects (portals/travel points).
-            //      Correct new-cluster id at key 0, but doesn't fire for ordinary open-world walking.
-            //   2. GetClusterMapInfo Request (197) — carries the right id when it fires, but not
-            //      reliably every session; a harmless bonus, not load-bearing.
-            //   3. ClientPerformanceStats Request (299) — the one that actually fires on every
-            //      ordinary zone-to-zone walk. Reports the cluster the player just LEFT (not the
-            //      destination), so the displayed name trails one transition behind — a known,
-            //      accepted limitation, not a bug to chase further without a client-side proxy.
+            // --- Current-cluster tracking: a hybrid of OpenRadar's design
+            // (github.com/Nouuu/Albion-Online-OpenRadar's web/scripts/core/EventRouter.js) and
+            // this project's own live-capture findings (see CLUSTER_TRACKING.md for the full
+            // story, including why a pure Join/ChangeCluster-only version regressed the map
+            // name to "Unknown" in practice).
+            //   AUTHORITATIVE sources — carry the correct DESTINATION cluster id with no lag,
+            //   applied immediately and start a short "grace window" (LocalPlayerHandler,
+            //   NonAuthoritativeGracePeriod):
+            //     1. Join Response (2) — OpenRadar's primary source (its Parameters[8]; here
+            //        JoinResponseOperation.Location, same offset).
+            //     2. ChangeCluster Response (41) — OpenRadar's secondary source (Parameters[0]).
+            //     3. GetClusterMapInfo Request (197) — correct id when it fires, just not every
+            //        session; OpenRadar doesn't use it, kept here as a bonus authoritative hit.
+            //   NON-AUTHORITATIVE fallback:
+            //     4. ClientPerformanceStats Request (299) — fires reliably on every ordinary
+            //        zone crossing, but reports the cluster the player just LEFT, one transition
+            //        behind. OpenRadar doesn't use it at all; this project keeps it as a fallback
+            //        (passing isAuthoritative: false) because 1–3 alone weren't firing reliably
+            //        enough here to avoid getting stuck on "Unknown". The grace window stops it
+            //        from overwriting a just-confirmed correct id from 1–3.
             builder.AddResponseHandler(new ChangeClusterEventHandler(localPlayerHandler, playersHandler,
                 harvestablesHandler, mobsHandler, dungeonsHandler, fishNodesHandler, gatedWispsHandler,
                 lootChestsHandler));
@@ -146,6 +151,8 @@ namespace VRise.Radar
                 lootChestsHandler));
             builder.AddRequestHandler(new MoveRequestOperationHandler(localPlayerHandler, harvestablesHandler));
             builder.AddEventHandler(new MistsPlayerJoinedInfoEventHandler(localPlayerHandler));
+            if (PacketIndexes.MistsUseStaticEntrance > 0)
+                builder.AddRequestHandler(new MistsUseStaticEntranceRequestHandler(localPlayerHandler));
             builder.AddEventHandler(new LoadClusterObjectsEventHandler(localPlayerHandler));
             builder.AddEventHandler(new NewCharacterEventHandler(playersHandler, localPlayerHandler));
             builder.AddEventHandler(new MountedEventHandler(playersHandler));
@@ -165,6 +172,12 @@ namespace VRise.Radar
             builder.AddEventHandler(new WispGateOpenedEventHandler(gatedWispsHandler));
             builder.AddEventHandler(new NewLootChestEventHandler(lootChestsHandler));
             builder.AddEventHandler(new KeySyncEventHandler(playersHandler));
+            // Party (group) tracking — used only to hide teammates' equipment list in
+            // ItemsDrawerer, their radar dot still shows as normal. Event codes per
+            // github.com/Nouuu/Albion-Online-OpenRadar's eventcodes package; offsets not yet
+            // live-capture-verified, see PartyPlayerJoinedEvent.cs.
+            builder.AddEventHandler(new PartyPlayerJoinedEventHandler(partyHandler));
+            builder.AddEventHandler(new PartyPlayerLeftEventHandler(partyHandler));
 
             photonReceiver = builder.Build();
 
@@ -179,9 +192,13 @@ namespace VRise.Radar
             // Initialize packet capture with configurable game port
             Console.WriteLine($"[Init] Starting packet capture on game port {networkConfig.GamePort}");
             Console.WriteLine("[Init] No Cryptonite needed! No hosts file modification needed!");
-            packetSniffer = new PacketDeviceSelector(photonReceiver, networkConfig.GamePort);
+            packetSniffer = new PacketDeviceSelector(photonReceiver, networkConfig);
 
             globalTimer = new Thread(() => new GlobalTimer(localPlayerHandler, playersHandler, mobsHandler).Start());
+
+            // Independent of GlobalTimer (still disabled): only removes ghosts, never moves anything.
+            staleEntityCleaner = new StaleEntityCleaner(localPlayerHandler, playersHandler, mobsHandler,
+                dungeonsHandler, fishNodesHandler, gatedWispsHandler, lootChestsHandler);
 
             radarOverlay = new Thread(() =>
             {
@@ -199,7 +216,7 @@ namespace VRise.Radar
             {
                 GameOverlay.TimerService.EnableHighPrecisionTimers();
 
-                using (ItemsOverlay overlay = new ItemsOverlay(localPlayerHandler, playersHandler))
+                using (ItemsOverlay overlay = new ItemsOverlay(localPlayerHandler, playersHandler, partyHandler))
                 {
                     overlay.Create();
                     overlay.Join();
@@ -226,6 +243,7 @@ namespace VRise.Radar
             packetSniffer.Start();
 
             // globalTimer.Start(); // 暫時停用計時器
+            staleEntityCleaner.Start();
             radarOverlay.Start();
             itemsOverlay.Start();
             infoOverlay.Start();

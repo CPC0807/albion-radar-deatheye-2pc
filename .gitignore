@@ -41,3 +41,5 @@ msbuild.wrn
 ao-bin-dumps/
 
 ITEMS/**/*.png
+# Map images copied from OpenRadar web/images/Maps (MIT); see MapDrawerer.cs
+Maps/

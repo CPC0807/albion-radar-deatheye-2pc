@@ -1,6 +1,6 @@
 ﻿using VRise.Radar.GameObjects.LocalPlayer;
 using VRise.Radar.GameObjects.Harvestables;
-using Albion.Network;
+using VRise.Network;
 using System.Threading.Tasks;
 
 namespace VRise.Radar.Packets.Handlers

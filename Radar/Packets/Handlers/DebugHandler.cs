@@ -2,7 +2,7 @@
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
-using Albion.Network;
+using VRise.Network;
 using VRise.Radar.Packets.Photon;
 
 namespace VRise.Radar.Packets.Handlers

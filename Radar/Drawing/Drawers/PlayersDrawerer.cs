@@ -1,4 +1,5 @@
 ﻿using VRise.Settings;
+using VRise.Radar.Drawing;
 using VRise.Radar.GameObjects.Players;
 using VRise.Radar.Drawing.OverlaySettings;
 using VRise.Radar.Utility;
@@ -37,7 +38,7 @@ namespace VRise.Radar.Drawers
                 {
                     foreach (Player p in playersHandler.playersList.Values)
                     {
-                        Vector2 pos = (p.Position - localPlayerHandler.localPlayer.Position).Rotate();
+                        Vector2 pos = RadarSmoothing.Relative(SmoothKind.Player, p.Id, p.Position - localPlayerHandler.localPlayer.Position).Rotate();
 
                         #region CUSTOM LISTS
 

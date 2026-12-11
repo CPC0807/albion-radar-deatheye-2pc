@@ -1,4 +1,4 @@
-﻿using Albion.Network;
+﻿using VRise.Network;
 using VRise.Radar.Utility;
 using System;
 using System.Collections.Generic;
@@ -18,15 +18,15 @@ namespace VRise.Radar.Packets.Handlers
             {
                 Id = parameters.ContainsKey(offsets[0]) ? Convert.ToInt32(parameters[offsets[0]]) : 0;
 
-                // 使用動態檢測的 Offset（自動適應 ao-bin-dumps 更新）
+                // 使用動態檢測的 Offset（自動適應 ao-bin-dumps 更新，依 rawTypeId 落在哪個區段套用對應 offset）
                 RawTypeId = parameters.ContainsKey(offsets[1]) ? Convert.ToInt32(parameters[offsets[1]]) : 0;
-                TypeId = RawTypeId - Init.MobTypeIdOffset;
+                TypeId = Init.ResolveMobTypeId(RawTypeId);
 
                 // 診斷日誌（Debug 模式下顯示）
                 #if DEBUG
                 if (RawTypeId > 0)
                 {
-                    Console.WriteLine($"[NewMobEvent] Raw typeId: {RawTypeId}, Offset: {Init.MobTypeIdOffset}, Final TypeId: {TypeId}");
+                    Console.WriteLine($"[NewMobEvent] Raw typeId: {RawTypeId}, Final TypeId: {TypeId}");
                 }
                 #endif
 
@@ -34,11 +34,20 @@ namespace VRise.Radar.Packets.Handlers
                     ? Additions.fromFArray(pos)
                     : Vector2.Zero;
 
+                // Layout per OpenRadar web/scripts/handlers/MobsHandler.js (post-Dragonfire):
+                // offsets[3] = current HP normalised to 0-255, offsets[4] = max HP (real value).
                 if (parameters.ContainsKey(offsets[4]))
                 {
-                    Health = parameters.ContainsKey(offsets[3])
-                        ? new Health(Convert.ToInt32(parameters[offsets[3]]), Convert.ToInt32(parameters[offsets[4]]))
-                        : new Health(Convert.ToInt32(parameters[offsets[4]]));
+                    int maxHp = Convert.ToInt32(parameters[offsets[4]]);
+                    if (parameters.ContainsKey(offsets[3]))
+                    {
+                        int normalized = Math.Max(0, Math.Min(255, Convert.ToInt32(parameters[offsets[3]])));
+                        Health = new Health((int)Math.Round(maxHp * normalized / 255.0), maxHp);
+                    }
+                    else
+                    {
+                        Health = new Health(maxHp);
+                    }
                 }
                 else
                 {

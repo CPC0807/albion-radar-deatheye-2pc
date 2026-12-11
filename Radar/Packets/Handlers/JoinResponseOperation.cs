@@ -1,4 +1,4 @@
-﻿using Albion.Network;
+﻿using VRise.Network;
 using VRise.Radar.Utility;
 using VRise.Radar.Packets.Photon;
 using System;

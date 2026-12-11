@@ -1,7 +1,7 @@
 ﻿using System;
 using VRise.Protocol;
 using VRise.Radar.Packets.Photon;
-using Albion.Network;
+using VRise.Network;
 using System.Collections.Generic;
 using System.IO;
 using System.Numerics;
@@ -24,8 +24,10 @@ namespace VRise.Radar.Packets.Handlers
     //    reconnect) does NOT fire this — confirmed extensively. Requests carrying this
     //    same opcode(41) turned out to be an unrelated thing entirely: proximity to a
     //    hideout/tunnel entrance, with garbage-for-our-purposes ids. That Request-side
-    //    handler was removed; see ClientPerformanceStatsRequestHandler for what actually
-    //    tracks the player's cluster during ordinary movement.
+    //    handler was removed; see JoinResponseOperationHandler (opJoin/2, authoritative,
+    //    aligned with OpenRadar's EventRouter.js) and ClientPerformanceStatsRequestHandler
+    //    (opClientPerformanceStats/299, non-authoritative fallback) for what actually tracks
+    //    the player's cluster during ordinary zone-to-zone movement — see CLUSTER_TRACKING.md.
     public class ChangeClusterEvent : BaseOperation
     {
         byte[] offsets = Init.PacketOffsets.ChangeCluster;

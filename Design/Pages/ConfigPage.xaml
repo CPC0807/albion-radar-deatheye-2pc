@@ -32,6 +32,30 @@
                 </StackPanel>
             </Border>
 
+            <!-- Capture adapter (hot switch) + pcap recording. Ported idea: OpenRadar adapter picker. -->
+            <Border CornerRadius="5" Background="{DynamicResource MainColor}" Margin="0 10 0 0">
+                <StackPanel>
+                    <Border CornerRadius="5 5 0 0" BorderThickness="0 0 0 1" BorderBrush="{DynamicResource BorderColor}">
+                        <TextBlock Margin="10 8" Text="Network Adapter" FontSize="16"/>
+                    </Border>
+                    <StackPanel Margin="10">
+                        <ComboBox x:Name="AdapterCombo" Height="30" FontSize="12" Focusable="False"/>
+                        <Grid Margin="0 10 0 0">
+                            <Button Height="30" Padding="0" Width="130" HorizontalAlignment="Left" Focusable="False" Click="ApplyAdapter">
+                                <TextBlock Text="Apply" FontSize="14" VerticalAlignment="Center" HorizontalAlignment="Center" Foreground="{DynamicResource ThirdColor}"/>
+                            </Button>
+                            <Button Height="30" Padding="0" Width="130" HorizontalAlignment="Right" Focusable="False" Click="RefreshAdapters">
+                                <TextBlock Text="Refresh" FontSize="14" VerticalAlignment="Center" HorizontalAlignment="Center" Foreground="{DynamicResource ThirdColor}"/>
+                            </Button>
+                        </Grid>
+                        <Button x:Name="RecordBtn" Height="30" Padding="0" Width="270" Margin="0 10 0 0" HorizontalAlignment="Left" Focusable="False" Click="ToggleRecording">
+                            <TextBlock x:Name="RecordBtnText" Text="Start Recording (.pcap)" FontSize="14" VerticalAlignment="Center" HorizontalAlignment="Center" Foreground="{DynamicResource ThirdColor}"/>
+                        </Button>
+                        <TextBlock x:Name="AdapterStatusTB" Margin="0 8 0 0" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource ThirdColor}"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
         </StackPanel>
 
         <StackPanel Width="290" Margin="10 0 0 0">

@@ -25,5 +25,7 @@
         public byte[] WispGateOpened { get; set; }
         public byte[] RegenerationHealthChangedEvent { get; set; }
         public byte[] KeySync { get; set; }
+        public byte[] PartyPlayerJoined { get; set; }
+        public byte[] PartyPlayerLeft { get; set; }
     }
 }

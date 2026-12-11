@@ -5,11 +5,11 @@ echo ========================================
 echo.
 
 echo [1/3] Cleaning previous build...
-msbuild DEATHEYE.sln /t:Clean /p:Configuration=Debug /p:Platform=AnyCPU /v:minimal
+dotnet clean DEATHEYE.sln -c Debug -v:minimal -nologo
 
 echo.
 echo [2/3] Building project (Debug)...
-msbuild DEATHEYE.sln /t:Rebuild /p:Configuration=Debug /p:Platform=AnyCPU /v:minimal
+dotnet build DEATHEYE.sln -c Debug -v:minimal -nologo --no-incremental
 
 if %ERRORLEVEL% NEQ 0 (
     echo.

@@ -17,6 +17,13 @@ namespace VRise.Radar.Sniffer
         public int GamePort { get; set; } = 5056;
 
         /// <summary>
+        /// Npcap device name (\\Device\\NPF_{GUID}) to capture on. Empty = every adapter (old
+        /// behaviour). Set from the Config page; the radar logs all adapter names at startup.
+        /// </summary>
+        [JsonProperty("capture_device")]
+        public string CaptureDevice { get; set; } = "";
+
+        /// <summary>
         /// Load configuration from file, or create default if not exists
         /// </summary>
         public static NetworkConfig Load(string configPath = "network_config.json")

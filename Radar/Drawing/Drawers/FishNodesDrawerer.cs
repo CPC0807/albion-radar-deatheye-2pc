@@ -1,4 +1,5 @@
 ﻿using VRise.Settings;
+using VRise.Radar.Drawing;
 using VRise.Radar.Drawing.OverlaySettings;
 using VRise.Radar.Utility;
 using GameOverlay.Drawing;
@@ -37,7 +38,7 @@ namespace VRise.Radar.Drawers
                 {
                     foreach (FishNode d in fishNodesHandler.fishNodesList.Values)
                     {
-                        Vector2 pos = (d.Position - localPlayerHandler.localPlayer.Position).Rotate();
+                        Vector2 pos = RadarSmoothing.Relative(SmoothKind.FishNode, d.Id, d.Position - localPlayerHandler.localPlayer.Position).Rotate();
 
                         if (d.Size >= 1 && d.Size <= 5)
                         {

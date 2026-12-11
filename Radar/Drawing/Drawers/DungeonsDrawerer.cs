@@ -1,4 +1,5 @@
 ﻿using VRise.Settings;
+using VRise.Radar.Drawing;
 using VRise.Radar.GameObjects.Dungeons;
 using VRise.Radar.Drawing.OverlaySettings;
 using VRise.Radar.Utility;
@@ -34,7 +35,7 @@ namespace VRise.Radar.Drawers
             {
                 foreach (Dungeon d in dungeonsHandler.dungeonsList.Values)
                 {
-                    Vector2 pos = (d.Position - localPlayerHandler.localPlayer.Position).Rotate();
+                    Vector2 pos = RadarSmoothing.Relative(SmoothKind.Dungeon, d.Id, d.Position - localPlayerHandler.localPlayer.Position).Rotate();
 
                     switch (d.Type)
                     {

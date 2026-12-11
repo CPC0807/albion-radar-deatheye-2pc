@@ -1,5 +1,5 @@
 ﻿using VRise.Radar.GameObjects.LocalPlayer;
-using Albion.Network;
+using VRise.Network;
 using System.Threading.Tasks;
 using System.IO;
 using System.Media;
