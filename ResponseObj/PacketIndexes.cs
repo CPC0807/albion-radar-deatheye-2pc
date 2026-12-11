@@ -31,5 +31,6 @@
         public int PartyPlayerJoined { get; set; }
         public int PartyPlayerLeft { get; set; }
         public int MistsUseStaticEntrance { get; set; }
+        public int FishingFinished { get; set; }
     }
 }

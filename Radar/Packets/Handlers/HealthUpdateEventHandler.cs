@@ -19,7 +19,10 @@ namespace VRise.Radar.Packets.Handlers
         protected override Task OnActionAsync(HealthUpdateEvent value)
         {
             playerHandler.UpdateHealth(value.Id, value.Health);
-            mobHandler.UpdateHealth(value.Id, value.Health);
+            if (value.Died)
+                mobHandler.Remove(value.Id);
+            else
+                mobHandler.UpdateHealth(value.Id, value.Health);
 
             return Task.CompletedTask;
         }

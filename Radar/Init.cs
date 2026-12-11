@@ -153,6 +153,8 @@ namespace VRise.Radar
                 lootChestsHandler));
             builder.AddRequestHandler(new MoveRequestOperationHandler(localPlayerHandler, harvestablesHandler));
             builder.AddEventHandler(new MistsPlayerJoinedInfoEventHandler(localPlayerHandler));
+            if (PacketIndexes.FishingFinished > 0)
+                builder.AddEventHandler(new FishingFinishedEventHandler(fishNodesHandler));
             if (PacketIndexes.MistsUseStaticEntrance > 0)
                 builder.AddRequestHandler(new MistsUseStaticEntranceRequestHandler(localPlayerHandler));
             builder.AddEventHandler(new LoadClusterObjectsEventHandler(localPlayerHandler));

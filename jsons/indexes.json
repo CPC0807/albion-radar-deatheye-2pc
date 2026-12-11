@@ -27,5 +27,6 @@
 	"KeySync": 602,
 	"PartyPlayerJoined": 232,
 	"PartyPlayerLeft": 234,
-	"MistsUseStaticEntrance": 477
+	"MistsUseStaticEntrance": 477,
+	"FishingFinished": 357
 }
