@@ -3,6 +3,7 @@ using VRise.Radar.GameObjects.Players;
 using VRise.Radar.Utility;
 using GameOverlay.Drawing;
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -201,31 +202,17 @@ namespace VRise.Radar.Drawers
 
                 if (player.Equipment.Items[i].Name == "T1_TRASH" && !configHandler.config.ShowTrash) continue;
 
-                if (radarOverlayBrushesDictionary._itemImage.ContainsKey(player.Equipment.Items[i].Name))
+                if (TryGetItemImage(player.Equipment.Items[i].Name, out Image itemImage))
                 {
-                    gfx.DrawImage(radarOverlayBrushesDictionary._itemImage[player.Equipment.Items[i].Name], Rectangle.Create(xOffset - 5, yOffset, 50, 50), 1, true);
+                    gfx.DrawImage(itemImage, Rectangle.Create(xOffset - 5, yOffset, 50, 50), 1, true);
 
                     xOffset += 45;
                 }
-                else
+                else if (configHandler.config.ShowTrash)
                 {
-                    if (File.Exists(Pathfinder.mainFolder + "\\ITEMS\\" + player.Equipment.Items[i].Name + ".png"))
-                    {
-                        radarOverlayBrushesDictionary._itemImage.Add(player.Equipment.Items[i].Name, gfx.CreateImage(Pathfinder.mainFolder + "\\ITEMS\\" + player.Equipment.Items[i].Name + ".png"));
+                    gfx.DrawImage(radarOverlayBrushesDictionary._itemImage["T1_TRASH"], Rectangle.Create(xOffset - 5, yOffset, 50, 50), 1, true);
 
-                        gfx.DrawImage(radarOverlayBrushesDictionary._itemImage[player.Equipment.Items[i].Name], Rectangle.Create(xOffset - 5, yOffset, 50, 50), 1, true);
-
-                        xOffset += 45;
-                    }
-                    else
-                    {
-                        if (configHandler.config.ShowTrash)
-                        {
-                            gfx.DrawImage(radarOverlayBrushesDictionary._itemImage["T1_TRASH"], Rectangle.Create(xOffset - 5, yOffset, 50, 50), 1, true);
-
-                            xOffset += 45;
-                        }
-                    }
+                    xOffset += 45;
                 }
             }
 
@@ -267,31 +254,17 @@ namespace VRise.Radar.Drawers
 
                 if (player.Equipment.Items[i].Name == "T1_TRASH" && !configHandler.config.ShowTrash) continue;
 
-                if (radarOverlayBrushesDictionary._itemImage.ContainsKey(player.Equipment.Items[i].Name))
+                if (TryGetItemImage(player.Equipment.Items[i].Name, out Image itemImage))
                 {
-                    gfx.DrawImage(radarOverlayBrushesDictionary._itemImage[player.Equipment.Items[i].Name], Rectangle.Create(startX - 5, yOffset, 50, 50), 1, true);
+                    gfx.DrawImage(itemImage, Rectangle.Create(startX - 5, yOffset, 50, 50), 1, true);
 
                     startX += 45;
                 }
-                else
+                else if (configHandler.config.ShowTrash)
                 {
-                    if (File.Exists(Pathfinder.mainFolder + "\\ITEMS\\" + player.Equipment.Items[i].Name + ".png"))
-                    {
-                        radarOverlayBrushesDictionary._itemImage.Add(player.Equipment.Items[i].Name, gfx.CreateImage(Pathfinder.mainFolder + "\\ITEMS\\" + player.Equipment.Items[i].Name + ".png"));
+                    gfx.DrawImage(radarOverlayBrushesDictionary._itemImage["T1_TRASH"], Rectangle.Create(startX - 5, yOffset, 50, 50), 1, true);
 
-                        gfx.DrawImage(radarOverlayBrushesDictionary._itemImage[player.Equipment.Items[i].Name], Rectangle.Create(startX - 5, yOffset, 50, 50), 1, true);
-
-                        startX += 45;
-                    }
-                    else
-                    {
-                        if (configHandler.config.ShowTrash)
-                        {
-                            gfx.DrawImage(radarOverlayBrushesDictionary._itemImage["T1_TRASH"], Rectangle.Create(startX - 5, yOffset, 50, 50), 1, true);
-
-                            startX += 45;
-                        }
-                    }
+                    startX += 45;
                 }
             }
 
@@ -321,6 +294,49 @@ namespace VRise.Radar.Drawers
                 xOffset + 75, yOffset + 2, $"{health.Value}/{health.MaxValue}");
 
             gfx.DrawRectangle(radarOverlayBrushesDictionary._brushes["Black"], xOffset, yOffset, xOffset + 150, yOffset + 24, 1);
+        }
+
+        private readonly HashSet<string> missingItemImages = new HashSet<string>();
+
+        /// <summary>
+        /// Item icon from ITEMS\: {name}.png, then {name}.webp, then the unenchanted name
+        /// (e.g. T6_POTION_HEAL@1 -> T6_POTION_HEAL). Results are cached; misses are remembered
+        /// so the disk is not checked every frame.
+        /// </summary>
+        private bool TryGetItemImage(string name, out Image image)
+        {
+            if (radarOverlayBrushesDictionary._itemImage.TryGetValue(name, out image))
+                return true;
+            if (missingItemImages.Contains(name))
+                return false;
+
+            int at = name.IndexOf('@');
+            string[] candidates = at > 0 ? new[] { name, name.Substring(0, at) } : new[] { name };
+
+            foreach (string candidate in candidates)
+            {
+                foreach (string ext in new[] { ".png", ".webp" })
+                {
+                    string path = Pathfinder.mainFolder + "\\ITEMS\\" + candidate + ext;
+                    if (!File.Exists(path))
+                        continue;
+                    try
+                    {
+                        image = gfx.CreateImage(path);
+                        radarOverlayBrushesDictionary._itemImage[name] = image;
+                        return true;
+                    }
+                    catch (Exception e)
+                    {
+                        ParseErrorLogger.Log("ItemsDrawerer.TryGetItemImage " + path, e);
+                    }
+                }
+            }
+
+            missingItemImages.Add(name);
+            ParseErrorLogger.LogWarning("ItemsDrawerer", $"no icon for {name} (tried .png/.webp" + (at > 0 ? " and unenchanted)" : ")"));
+            image = null;
+            return false;
         }
     }
 }
