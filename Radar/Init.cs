@@ -110,13 +110,15 @@ namespace VRise.Radar
 
             ReceiverBuilder builder = ReceiverBuilder.Create();
 
-            // 臨時啟用調試模式來診斷今天的遊戲更新導致的封包解析問題
-            builder.AddHandler(new DebugHandler());
+            // DebugHandler 不再常駐：它的記錄檔已被註解掉，只會對每個未處理的事件碼印出
+            // 「eventLogFile is NULL」。未見過的事件碼與參數型別已由 PhotonParser.FirstSeen 寫入
+            // parse_errors.log。需要時取消下面註解。
+            // builder.AddHandler(new DebugHandler());
 
             // 如果需要看到所有事件（會產生大量日志），取消下面註釋
             // builder.AddHandler(new DebugAllEventsHandler());
             builder.AddEventHandler(new LeaveEventHandler(playersHandler, mobsHandler, dungeonsHandler,
-                fishNodesHandler, gatedWispsHandler, lootChestsHandler));
+                fishNodesHandler, gatedWispsHandler, lootChestsHandler, harvestablesHandler));
             // --- Current-cluster tracking: a hybrid of OpenRadar's design
             // (github.com/Nouuu/Albion-Online-OpenRadar's web/scripts/core/EventRouter.js) and
             // this project's own live-capture findings (see CLUSTER_TRACKING.md for the full

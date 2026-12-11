@@ -1,4 +1,4 @@
-﻿using VRise.Network;
+using VRise.Network;
 using System.Threading.Tasks;
 using VRise.Settings;
 using VRise.Radar.GameObjects.Players;
@@ -50,7 +50,9 @@ namespace VRise.Radar.Packets.Handlers
                 pos = value.Position;
             }
 
+#if DEBUG
             Console.WriteLine($"[NewCharacter] Id={value.Id} Name={value.Name} Pos=({pos.X:F2},{pos.Y:F2}) UnencPos=({value.UnencryptedPosition.X:F2},{value.UnencryptedPosition.Y:F2}) EncBytes={(value.EncryptedPosition != null ? System.BitConverter.ToString(value.EncryptedPosition) : "NULL")}");
+#endif
             
             playerHandler.AddPlayer(value.Id, value.Name, value.Guild, value.Alliance, pos, value.Health, value.Faction, value.Equipments, value.Spells);
 

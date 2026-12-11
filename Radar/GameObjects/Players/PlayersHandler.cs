@@ -15,6 +15,7 @@ namespace VRise.Radar.GameObjects.Players
         public ConcurrentDictionary<int, Player> playersList = new ConcurrentDictionary<int, Player>();
 
         private readonly List<PlayerItems> itemsList = new List<PlayerItems>();
+        private readonly Dictionary<int, PlayerItems> itemsById = new Dictionary<int, PlayerItems>();
 
         public byte[] XorCode { get; set; }
 
@@ -94,6 +95,9 @@ namespace VRise.Radar.GameObjects.Players
         public PlayersHandler(List<PlayerItems> itemsList)
         {
             this.itemsList = itemsList;
+            foreach (var item in itemsList)
+                if (item != null && !itemsById.ContainsKey(item.Id))
+                    itemsById[item.Id] = item;
         }
 
         public void AddPlayer(int id, string name, string guild, string alliance, Vector2 position, Health health, Faction faction, int[] equipments, int[] spells)
@@ -345,9 +349,9 @@ namespace VRise.Radar.GameObjects.Players
 
             for (int i = 0; i < values.Length; i++)
             {
-                if (itemsList.Exists(x => x.Id == values[i]))
+                if (itemsById.TryGetValue(values[i], out PlayerItems known))
                 {
-                    equipment.Items.Add(itemsList.Find(x => x.Id == values[i]));
+                    equipment.Items.Add(known);
                 }
                 else if (values[i] == 0 || values[i] == -1)
                 {

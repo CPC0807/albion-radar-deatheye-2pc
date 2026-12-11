@@ -104,6 +104,17 @@ namespace VRise.Radar.Sniffer
             catch (Exception e)
             {
                 ParseErrorLogger.Log("PacketDeviceSelector.Start", e);
+
+                // Only a missing/broken Npcap means "install Npcap". Anything else (a bad
+                // capture_device, an adapter that refuses promiscuous mode, ...) used to show the
+                // same message and hide the real cause.
+                if (!IsNpcapMissing(e))
+                {
+                    MessageBox.Show("Packet capture failed:\n" + e.GetType().Name + ": " + e.Message +
+                                    "\n\nDetails were written to parse_errors.log.");
+                    Environment.Exit(0);
+                }
+
                 if (System.Globalization.CultureInfo.CurrentCulture.ToString() == "ru-RU")
                 {
                     MessageBox.Show("Установи NPCAP \nНе трогай галки при установке!");
@@ -115,6 +126,21 @@ namespace VRise.Radar.Sniffer
                     Environment.Exit(0);
                 }
             }
+        }
+
+        private static bool IsNpcapMissing(Exception e)
+        {
+            for (var ex = e; ex != null; ex = ex.InnerException)
+            {
+                if (ex is DllNotFoundException || ex is BadImageFormatException || ex is EntryPointNotFoundException)
+                    return true;
+                if (ex is TypeInitializationException && ex.InnerException == null)
+                    return true;
+                if (ex.Message.IndexOf("wpcap", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    ex.Message.IndexOf("npcap", StringComparison.OrdinalIgnoreCase) >= 0)
+                    return true;
+            }
+            return false;
         }
 
         /// <summary>

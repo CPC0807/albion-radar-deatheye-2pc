@@ -31,6 +31,12 @@ namespace VRise.Radar.GameObjects.Harvestables
             }
         }
 
+        public void Remove(int id)
+        {
+            lock (harvestableList)
+                harvestableList.TryRemove(id, out _);
+        }
+
         public void RemoveHarvestables()
         {
             lock (harvestableList)
