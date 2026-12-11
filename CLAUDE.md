@@ -81,7 +81,7 @@ Each game object type has a dedicated handler class that processes network event
 - **GatedWispsHandler**: Tracks mist wisps and portals
 - **LootChestsHandler**: Tracks treasure chests
 
-Handlers process packets from ReceiverBuilder, update game object collections, and expose data to overlay renderers. GlobalTimer (currently disabled) was used for periodic cleanup of stale objects.
+Handlers process packets from ReceiverBuilder, update game object collections, and expose data to overlay renderers. Stale objects are removed by `StaleEntityCleaner` (GlobalTimer is disabled).
 
 ### Overlay Rendering
 
@@ -136,9 +136,9 @@ Three independent overlay threads use GameOverlay library (SharpDX/Direct2D) for
 
 1. **PacketDeviceSelector** captures raw UDP packets on configured `game_port` via npcap
 2. **SharpPcap** extracts UDP payload from captured packets
-3. **PhotonPackageParser** decodes Photon protocol layer (handles fragmentation, reassembly)
-4. **Albion.Network** (IPhotonReceiver) maps to Albion-specific packet types
-5. **ReceiverBuilder** dispatches to registered handlers based on packet type (Event/Request/Response)
+3. **PhotonParser** (own code, Protocol 18) decodes the Photon layer (fragmentation, reassembly, reliable dedupe); `ReceivePacket` runs under a lock, so parsing and handlers are single-threaded
+4. **VRise.Network** (`Radar\Packets\Dispatch\PacketDispatch.cs`) wraps each message as `EventPacket` / `RequestPacket` / `ResponsePacket`
+5. **ReceiverBuilder** dispatches to registered handlers (reverse registration order, first match wins)
 6. **Handlers** extract game object data from Dictionary<byte, object> parameters and update collections
 7. **Overlay threads** read from handler collections and render at 30 FPS
 
@@ -148,9 +148,12 @@ Configuration is loaded from `network_config.json`:
 
 ```json
 {
-  "game_port": 5056
+  "game_port": 5056,
+  "capture_device": ""
 }
 ```
+
+`capture_device` is set from the Config page (Network Adapter); empty means capture on all adapters.
 
 **Port Configuration:**
 - Port 5056: Default (most common)
@@ -161,8 +164,9 @@ Configuration is loaded from `network_config.json`:
 ### Threading Model
 - **UI Thread**: WPF MainWindow and configuration pages (STA thread)
 - **Packet Capture Thread**: PacketDeviceSelector with SharpPcap event callbacks
-- **GlobalTimer Thread**: Currently disabled (line 194 in Init.cs is commented out)
-  - Was used for: position syncing, health regeneration, stale object cleanup
+- **GlobalTimer Thread**: Disabled. Its jobs moved elsewhere:
+  - Stale object cleanup: `Radar\Utility\StaleEntityCleaner.cs` (TTL + distance + caps)
+  - Smooth movement: `Radar\Drawing\RadarSmoothing.cs` (draw-side only, never writes shared state)
 - **Three Overlay Threads**: Independent rendering loops with PrecisionTimer (high-precision timing)
   - radarOverlay: Main map rendering
   - itemsOverlay: Equipment display
@@ -173,7 +177,8 @@ Configuration is loaded from `network_config.json`:
 - LocalPlayer position is reference point for radar centering
 - Zoom level and offset settings in StylePage control radar view
 - Each drawer calculates screen position from world position relative to local player
-- Position syncing between network updates uses interpolation (when GlobalTimer is enabled)
+- Drawn positions are smoothed per frame by `RadarSmoothing` (lerp toward the latest relative position, ~100 ms; jumps > 30 units snap)
+- Optional map underlay: `MapDrawerer` + `jsons/map_bounds.json` + `Maps\*.webp` (copied from OpenRadar, MIT; not in git)
 
 ## Common Gotchas
 
@@ -184,8 +189,8 @@ Configuration is loaded from `network_config.json`:
 - **AllowUnsafeBlocks**: Project uses unsafe code for performance-critical operations (enabled in all configurations)
 - **Network config**: If `network_config.json` is missing, default config with port 5056 is auto-created
 - **Wrong port**: If no packets are captured, check which port your game uses with Wireshark and update `game_port`
-- **Npcap not installed**: Application will show error message and exit if npcap is not available
-- **GlobalTimer disabled**: Position syncing and object cleanup are currently disabled (Init.cs:194)
+- **Npcap error message**: only an Npcap load failure says "install Npcap"; other capture errors show the real exception and go to `parse_errors.log`
+- **Mob types**: typeId = mobs.xml index + 16 (`Init.MobTypeIdOffset`); `mobs.xml` must be the current dump
 
 ## Development Notes
 
@@ -213,21 +218,23 @@ To add support for a new packet type:
 
 ### Debugging Packet Capture
 
-Enable debug output in Init.cs (lines 97-98):
+Unseen event codes and parameter types are already logged to `parse_errors.log` by `PhotonParser`.
+For more, uncomment in `Init.cs`:
 ```csharp
-#if DEBUG
-builder.AddHandler(new DebugHandler());
-#endif
+// builder.AddHandler(new DebugHandler());
 ```
 
-Use `DebugAllEventsHandler` to log all packet types:
+Record a session from the Config page (Start Recording → `captures\*.pcap`) and feed it back with
+`PacketDeviceSelector.Replay(path, parser, gamePort)` to reproduce a problem offline.
+
+`DebugAllEventsHandler.cs` is excluded from the build (`<Compile Remove>`); include it again to log all packet types:
 ```csharp
 builder.AddHandler(new DebugAllEventsHandler());
 ```
 
 ### KeySync Brute-Force (Development)
 
-Lines 131-137 in Init.cs contain commented-out code for brute-forcing KeySync event IDs. This is used when packet structure changes in new game versions:
+`BruteForceKeySync*.cs` are excluded from the build (`<Compile Remove>` in the csproj). To search for a changed KeySync event ID, include them again and register in `Init.cs`:
 
 ```csharp
 // for (int i = 500; i <= 700; i++)
@@ -285,5 +292,4 @@ Updated all files using `Convert.ToInt32()` on config values to use the safe ver
 **KeySync Troubleshooting**: If positions are still (0.00, 0.00):
 1. Ensure KeySync event is triggered (switch maps/zones in game)
 2. Check console for `[KeySync] XorCode received!` message
-3. If KeySync is NULL, event ID 593 may have changed - use brute-force search in Init.cs lines 131-137
-4. See [POSITION_DECRYPTION_FIX.md](POSITION_DECRYPTION_FIX.md) and [FIXES_SUMMARY_ZH.md](FIXES_SUMMARY_ZH.md) for detailed troubleshooting
+3. If KeySync is NULL, the event ID (currently 602 in `jsons/indexes.json`) may have changed - use the brute-force search above
