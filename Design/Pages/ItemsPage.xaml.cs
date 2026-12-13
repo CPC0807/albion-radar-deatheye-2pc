@@ -39,6 +39,7 @@ namespace VRise.Pages
                 CapeSwitch.IsChecked = configHandler.config.EquipmentParts[6];
                 MountSwitch.IsChecked = configHandler.config.EquipmentParts[7];
                 PotionSwitch.IsChecked = configHandler.config.EquipmentParts[8];
+                FoodSwitch.IsChecked = configHandler.config.EquipmentParts[9];
             }
             catch
             {
@@ -170,6 +171,13 @@ namespace VRise.Pages
             if (MainWindow.loadingCfg) return;
 
             configHandler.config.EquipmentParts[8] = (bool)PotionSwitch.IsChecked;
+        }
+
+        private void FoodSwitch_Checked(object sender, RoutedEventArgs e)
+        {
+            if (MainWindow.loadingCfg) return;
+
+            configHandler.config.EquipmentParts[9] = (bool)FoodSwitch.IsChecked;
         }
 
         #endregion

@@ -343,7 +343,7 @@ namespace VRise.Radar.GameObjects.Players
 
         private Equipment LoadEquipment(int[] values)
         {
-            Array.Resize(ref values, 9); //0-7 equipment slots, 8 = potion
+            Array.Resize(ref values, 10); //0-7 equipment slots, 8 = potion, 9 = food
 
             Equipment equipment = new Equipment();
 
@@ -370,11 +370,12 @@ namespace VRise.Radar.GameObjects.Players
 
         private int GetItemPower(List<PlayerItems> items)
         {
-            // Bag (5), Mount (7) and Potion (8) don't count towards item power
-            if (items[0].Name.Contains("2H"))
-                return items.FindAll(x => x != items[5] && x != items[7] && x != items[8]).Sum(x => x.Itempower) / 5;
+            // Only weapon, off-hand, head, armor, shoes and cape count towards item power
+            // (bag 5, mount 7, potion 8 and food 9 don't).
+            int sum = items[0].Itempower + items[1].Itempower + items[2].Itempower
+                    + items[3].Itempower + items[4].Itempower + items[6].Itempower;
 
-            return items.FindAll(x => x != items[5] && x != items[7] && x != items[8]).Sum(x => x.Itempower) / 6;
+            return items[0].Name.Contains("2H") ? sum / 5 : sum / 6;
         }
     }
 }

@@ -74,19 +74,19 @@ namespace VRise.Settings
         }
 
         /// <summary>
-        /// Pads arrays that grew in newer versions (e.g. EquipmentParts gaining a Potion slot)
+        /// Pads arrays that grew in newer versions (e.g. EquipmentParts gaining Potion and Food slots)
         /// so configs saved by older versions of the app don't throw IndexOutOfRange.
         /// </summary>
         private void MigrateConfig()
         {
             if (config.EquipmentParts == null)
             {
-                config.EquipmentParts = new bool[] { false, false, false, false, false, false, false, false, false };
+                config.EquipmentParts = new bool[] { false, false, false, false, false, false, false, false, false, false };
             }
-            else if (config.EquipmentParts.Length < 9)
+            else if (config.EquipmentParts.Length < 10)
             {
                 var equipmentParts = config.EquipmentParts;
-                Array.Resize(ref equipmentParts, 9);
+                Array.Resize(ref equipmentParts, 10);
                 config.EquipmentParts = equipmentParts;
             }
         }
@@ -251,7 +251,7 @@ namespace VRise.Settings
             settingsJson.ShowTrash = false;
             settingsJson.LinesCount = 0;
 
-            settingsJson.EquipmentParts = new bool[] { false, false, false, false, false, false, false, false, false }; // 8 = Potion
+            settingsJson.EquipmentParts = new bool[] { false, false, false, false, false, false, false, false, false, false }; // 8 = Potion, 9 = Food
 
             settingsJson.ItemsXoffset = 0;
             settingsJson.ItemsYoffset = 0;

@@ -21,9 +21,10 @@ namespace VRise.Radar.Dependencies.Item
             {
                 foreach (XmlNode item in applicableNodes)
                 {
-                    // Potions have no itempower but must stay in the list so slot 8 resolves
-                    // (they are excluded from the average IP by PlayersHandler.GetItemPower).
-                    bool keepWithoutPower = item.Attributes["slottype"]?.Value == "potion";
+                    // Potions and food have no itempower but must stay in the list so slots 8 and 9
+                    // resolve (they are excluded from the average IP by PlayersHandler.GetItemPower).
+                    string slotType = item.Attributes["slottype"]?.Value;
+                    bool keepWithoutPower = slotType == "potion" || slotType == "food";
 
                     var playerItem = new PlayerItems
                     {

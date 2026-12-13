@@ -139,6 +139,11 @@
                             <ui:ToggleSwitch x:Name="PotionSwitch" HorizontalAlignment="Right" Checked="PotionSwitch_Checked" Unchecked="PotionSwitch_Checked"/>
                         </Grid>
 
+                        <Grid Margin="0 10 0 0">
+                            <TextBlock Text="Food" FontSize="16" />
+                            <ui:ToggleSwitch x:Name="FoodSwitch" HorizontalAlignment="Right" Checked="FoodSwitch_Checked" Unchecked="FoodSwitch_Checked"/>
+                        </Grid>
+
                     </StackPanel>
                 </StackPanel>
             </Border>
