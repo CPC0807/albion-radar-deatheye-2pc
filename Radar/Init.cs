@@ -164,6 +164,8 @@ namespace VRise.Radar
             builder.AddEventHandler(new CharacterEquipmentChangedEventHandler(playersHandler));
             builder.AddEventHandler(new MoveEventHandler(playersHandler, mobsHandler));
             builder.AddEventHandler(new HealthUpdateEventHandler(playersHandler, mobsHandler));
+            if (PacketIndexes.HealthUpdates > 0)
+                builder.AddEventHandler(new HealthUpdatesEventHandler(playersHandler, mobsHandler));
             builder.AddEventHandler(new RegenerationChangedEventHandler(playersHandler)); //Разобраться с этим дерьмом
             builder.AddEventHandler(new NewHarvestableEventHandler(harvestablesHandler));
             builder.AddEventHandler(new NewHarvestablesListEventHandler(harvestablesHandler));
