@@ -215,7 +215,7 @@ namespace VRise.Radar.Packets.Photon
                 // The real operation code lives in parameters[253]. data[0] is just the
                 // Photon envelope byte (typically 0/1) and is NOT the app-level opCode.
                 short opCode = ExtractCode(parameters, 253, envelopeByte);
-                DumpParamTypesOnce("Request", (byte)opCode, parameters);
+                DumpParamTypesOnce("Request", opCode, parameters);
 
                 var packet = new RequestPacket(opCode, parameters);
                 ObserveHandlerTask(dispatcher.DispatchAsync(packet),
@@ -261,7 +261,7 @@ namespace VRise.Radar.Packets.Photon
 
                 var parameters = Protocol18Deserializer.DeserializeParameterTable(SubArray(data, offset));
                 short opCode = ExtractCode(parameters, 253, envelopeByte);
-                DumpParamTypesOnce("Response", (byte)opCode, parameters);
+                DumpParamTypesOnce("Response", opCode, parameters);
 
                 var packet = new ResponsePacket(opCode, parameters);
                 ObserveHandlerTask(dispatcher.DispatchAsync(packet),
@@ -281,7 +281,7 @@ namespace VRise.Radar.Packets.Photon
                 // routed to whatever handler matched data[0] (1=Leave, 3=Move), while
                 // mobs / harvestables / etc. never dispatched.
                 short eventCode = ExtractCode(parameters, 252, envelopeByte);
-                DumpParamTypesOnce("Event", (byte)eventCode, parameters);
+                DumpParamTypesOnce("Event", eventCode, parameters);
 
                 var packet = new EventPacket(eventCode, parameters);
                 ObserveHandlerTask(dispatcher.DispatchAsync(packet),
@@ -316,7 +316,7 @@ namespace VRise.Radar.Packets.Photon
         // we can identify which Protocol 18 fields are being delivered as typed arrays
         // (byte[], int[], etc.) instead of the scalars that handlers expect.
         private readonly HashSet<string> _dumpedCodes = new HashSet<string>();
-        private void DumpParamTypesOnce(string kind, byte code, Dictionary<byte, object> parameters)
+        private void DumpParamTypesOnce(string kind, short code, Dictionary<byte, object> parameters)
         {
             var tag = kind + "/" + code;
             if (!_dumpedCodes.Add(tag)) return;
