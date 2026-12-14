@@ -29,5 +29,7 @@
 	"PartyPlayerLeft": 234,
 	"MistsUseStaticEntrance": 477,
 	"FishingFinished": 357,
-	"HealthUpdates": 7
+	"HealthUpdates": 7,
+	"NewLoot": 98,
+	"LootChestOpened": 394
 }

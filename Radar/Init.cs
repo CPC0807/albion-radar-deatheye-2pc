@@ -177,6 +177,10 @@ namespace VRise.Radar
             builder.AddEventHandler(new NewGatedWispEventHandler(gatedWispsHandler));
             builder.AddEventHandler(new WispGateOpenedEventHandler(gatedWispsHandler));
             builder.AddEventHandler(new NewLootChestEventHandler(lootChestsHandler));
+            if (PacketIndexes.NewLoot > 0)
+                builder.AddEventHandler(new NewLootEventHandler(lootChestsHandler));
+            if (PacketIndexes.LootChestOpened > 0)
+                builder.AddEventHandler(new LootChestOpenedEventHandler(lootChestsHandler));
             builder.AddEventHandler(new KeySyncEventHandler(playersHandler));
             // Party (group) tracking — used only to hide teammates' equipment list in
             // ItemsDrawerer, their radar dot still shows as normal. Event codes per

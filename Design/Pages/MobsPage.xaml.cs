@@ -61,6 +61,7 @@ namespace VRise.Pages
                 TreasureSwitch.IsChecked = Convert.ToBoolean(configHandler.config.HiddenTreasures[0]);
                 TreasureSizeSlider.Value = ValidateValue(ConfigHandler.SafeConvertToInt32(configHandler.config.HiddenTreasures[1]), 4, 16);
                 WorldChestSwitch.IsChecked = Convert.ToBoolean(configHandler.config.HiddenTreasures[2]);
+                LootBagSwitch.IsChecked = configHandler.config.ShowLootBags;
 
                 #endregion
 
@@ -212,6 +213,13 @@ namespace VRise.Pages
             if (MainWindow.loadingCfg) return;
 
             configHandler.config.HiddenTreasures[2] = WorldChestSwitch.IsChecked;
+        }
+
+        private void LootBagSwitch_Checked(object sender, RoutedEventArgs e)
+        {
+            if (MainWindow.loadingCfg) return;
+
+            configHandler.config.ShowLootBags = LootBagSwitch.IsChecked == true;
         }
 
         #endregion

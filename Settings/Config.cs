@@ -87,6 +87,7 @@ namespace VRise.Settings
         public object[] MistWisps { get; set; }
         public object[] FishNodes { get; set; }
         public object[] HiddenTreasures { get; set; }
+        public bool ShowLootBags { get; set; }
         public object[] EventMobs { get; set; }
         public object[] CorruptedMobs { get; set; }
         public object[] CorruptedTraps { get; set; }

@@ -33,5 +33,7 @@
         public int MistsUseStaticEntrance { get; set; }
         public int FishingFinished { get; set; }
         public int HealthUpdates { get; set; }
+        public int NewLoot { get; set; }
+        public int LootChestOpened { get; set; }
     }
 }

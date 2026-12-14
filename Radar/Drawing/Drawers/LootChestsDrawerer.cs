@@ -9,6 +9,8 @@ using System.Threading.Tasks;
 using System.Linq;
 using VRise.Radar.GameObjects.LootChests;
 using VRise.Radar.GameObjects.LocalPlayer;
+using VRise.Tools;
+using System.IO;
 
 namespace VRise.Radar.Drawers
 {
@@ -20,6 +22,10 @@ namespace VRise.Radar.Drawers
 
         private readonly LocalPlayerHandler localPlayerHandler;
         private readonly LootChestsHandler worldChestHandler;
+
+        // Loot bag icon: the bag item icon from ITEMS\, loaded on first use; null draws a plain dot.
+        private Image lootBagImage;
+        private bool lootBagImageTried;
 
         public LootChestsDrawerer(Graphics gfx, RadarOverlayBrushesDictionary brushesDictionary, LocalPlayerHandler localPlayerHandler, LootChestsHandler worldChestHandler)
         {
@@ -44,6 +50,44 @@ namespace VRise.Radar.Drawers
                     }
                 }
             }
+
+            if (configHandler.config.ShowLootBags)
+            {
+                float size = Convert.ToSingle(configHandler.config.HiddenTreasures[1]);
+                Image bag = GetLootBagImage();
+
+                lock (worldChestHandler.lootBagsList)
+                {
+                    foreach (LootBag b in worldChestHandler.lootBagsList.Values)
+                    {
+                        Vector2 pos = RadarSmoothing.Relative(SmoothKind.LootChest, b.Id, b.Position - localPlayerHandler.localPlayer.Position).Rotate();
+
+                        if (bag != null)
+                            gfx.DrawIconDot(brushesDictionary._brushes["Yellow"], bag, pos, size);
+                        else
+                            gfx.FillEllipse(brushesDictionary._brushes["Yellow"], pos.X, pos.Y, size / 2f, size / 2f);
+                    }
+                }
+            }
+        }
+
+        private Image GetLootBagImage()
+        {
+            if (lootBagImageTried)
+                return lootBagImage;
+            lootBagImageTried = true;
+
+            string path = Pathfinder.mainFolder + "\\ITEMS\\T4_BAG.png";
+            try
+            {
+                if (File.Exists(path))
+                    lootBagImage = gfx.CreateImage(path);
+            }
+            catch (Exception e)
+            {
+                ParseErrorLogger.Log("LootChestsDrawerer.GetLootBagImage " + path, e);
+            }
+            return lootBagImage;
         }
     }
 }

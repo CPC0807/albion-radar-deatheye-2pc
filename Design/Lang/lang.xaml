@@ -132,6 +132,7 @@
     <v:String x:Key="Treasures">Treasures</v:String>
     <v:String x:Key="TreasureToy">Treasure with Toys</v:String>
     <v:String x:Key="WorldChest">World Chest</v:String>
+    <v:String x:Key="LootBag">Loot Bag</v:String>
     
     <v:String x:Key="EventMobs">Event Mobs</v:String>
 

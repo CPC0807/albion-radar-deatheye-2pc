@@ -147,6 +147,7 @@
     <v:String x:Key="Treasures">Сокровищницы</v:String>
     <v:String x:Key="TreasureToy">Сокровище с игрушками</v:String>
     <v:String x:Key="WorldChest">Мировой Сундук</v:String>
+    <v:String x:Key="LootBag">Сумка с добычей</v:String>
     
     <v:String x:Key="EventMobs">Мобы Эвентов</v:String>
 

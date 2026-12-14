@@ -91,11 +91,13 @@ namespace VRise.Radar.Utility
                     local, now, StaticEntityTtl, MaxStatic);
                 int chests = Clean(lootChestsHandler.lootChestsList, c => c.LastSeenUtc, c => c.Position,
                     local, now, StaticEntityTtl, MaxStatic);
+                int bags = Clean(lootChestsHandler.lootBagsList, b => b.LastSeenUtc, b => b.Position,
+                    local, now, StaticEntityTtl, MaxStatic);
 
-                if (players + mobs + dungeons + fish + wisps + chests > 0)
+                if (players + mobs + dungeons + fish + wisps + chests + bags > 0)
                 {
                     Console.WriteLine($"[StaleEntityCleaner] removed players={players} mobs={mobs} " +
-                                      $"dungeons={dungeons} fish={fish} wisps={wisps} chests={chests}");
+                                      $"dungeons={dungeons} fish={fish} wisps={wisps} chests={chests} bags={bags}");
                 }
             }
             catch (Exception ex)
