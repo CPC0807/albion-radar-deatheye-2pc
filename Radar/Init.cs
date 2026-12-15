@@ -7,6 +7,7 @@ using VRise.Radar.GameObjects.Dungeons;
 using VRise.Radar.GameObjects.Harvestables;
 using VRise.Radar.GameObjects.Mobs;
 using VRise.Radar.GameObjects.Players;
+using VRise.Radar.GameObjects.PowerCores;
 using VRise.Radar.Packets.Handlers;
 using VRise.Network;
 using System.Threading;
@@ -181,6 +182,31 @@ namespace VRise.Radar
                 builder.AddEventHandler(new NewLootEventHandler(lootChestsHandler));
             if (PacketIndexes.LootChestOpened > 0)
                 builder.AddEventHandler(new LootChestOpenedEventHandler(lootChestsHandler));
+            if (PacketIndexes.UpdateLootChest > 0)
+                builder.AddEventHandler(new UpdateLootChestEventHandler());
+            // Power cores (Roads of Avalon): 486 is shared by every carriable (Depths souls, keys, ...);
+            // only HIDEOUT_OPENWORLD / HIDEOUT_TUNNEL cores alert. 487-491 are only logged for now.
+            PowerCoreAlerts.LoadCarriables("ao-bin-dumps/carriables.xml");
+            if (PacketIndexes.NewPowerCrystalObject > 0)
+                builder.AddEventHandler(new PowerCrystalEventHandler(PacketIndexes.NewPowerCrystalObject, "NewPowerCrystalObject", true));
+            if (PacketIndexes.MinimapCrystalPositionMarker > 0)
+                builder.AddEventHandler(new PowerCrystalEventHandler(PacketIndexes.MinimapCrystalPositionMarker, "MinimapCrystalPositionMarker", false));
+            if (PacketIndexes.CarryPowerCrystalUpdate > 0)
+                builder.AddEventHandler(new PowerCrystalEventHandler(PacketIndexes.CarryPowerCrystalUpdate, "CarryPowerCrystalUpdate", false));
+            if (PacketIndexes.PickupPowerCrystalStart > 0)
+                builder.AddEventHandler(new PowerCrystalEventHandler(PacketIndexes.PickupPowerCrystalStart, "PickupPowerCrystalStart", false));
+            if (PacketIndexes.PickupPowerCrystalCancel > 0)
+                builder.AddEventHandler(new PowerCrystalEventHandler(PacketIndexes.PickupPowerCrystalCancel, "PickupPowerCrystalCancel", false));
+            if (PacketIndexes.PickupPowerCrystalFinished > 0)
+                builder.AddEventHandler(new PowerCrystalEventHandler(PacketIndexes.PickupPowerCrystalFinished, "PickupPowerCrystalFinished", false));
+            // 284: the zone map's points, with power cores and their unlock time (far cores too).
+            PowerCoreMarkers.CurrentCluster = () => localPlayerHandler.localPlayer?.CurrentCluster?.Id;
+            PowerCoreMarkers.StartTimer();
+            if (PacketIndexes.LocalTreasuresUpdate > 0)
+                builder.AddEventHandler(new LocalTreasuresUpdateEventHandler(localPlayerHandler));
+            // 285: chest spawn points of the zone; logged to see whether it tells opened chests apart.
+            if (PacketIndexes.LootChestSpawnpointsUpdate > 0)
+                builder.AddEventHandler(new LogOnlyEventHandler(PacketIndexes.LootChestSpawnpointsUpdate, "ChestSpawnpoints", 40));
             builder.AddEventHandler(new KeySyncEventHandler(playersHandler));
             // Party (group) tracking — used only to hide teammates' equipment list in
             // ItemsDrawerer, their radar dot still shows as normal. Event codes per

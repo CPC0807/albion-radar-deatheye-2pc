@@ -28,6 +28,8 @@ namespace VRise.Radar.Drawing.Overlays
         private readonly RadarOverlaySettings overlaySettings;
 
         private readonly IDrawerer hudDrawerer;
+        private readonly IDrawerer powerCoreAlertDrawerer;
+        private readonly IDrawerer powerCoreMarkersDrawerer;
         private readonly IDrawerer playersDrawerer;
         private readonly IDrawerer harvestablesDrawerer;
         private readonly IDrawerer mobsDrawerer;
@@ -62,6 +64,8 @@ namespace VRise.Radar.Drawing.Overlays
             brushesDictionary = new RadarOverlayBrushesDictionary(Graphics);
 
             hudDrawerer = new HudDrawerer(Graphics, brushesDictionary, localPlayerHandler);
+            powerCoreAlertDrawerer = new PowerCoreAlertDrawerer(Graphics);
+            powerCoreMarkersDrawerer = new PowerCoreMarkersDrawerer(Graphics, brushesDictionary, localPlayerHandler);
             mapDrawerer = new MapDrawerer(Graphics, localPlayerHandler);
 
             overlaySettings = new RadarOverlaySettings(this);
@@ -103,10 +107,13 @@ namespace VRise.Radar.Drawing.Overlays
             await lootChestsDrawerer.DrawAsync();
             await fishNodesDrawerer.DrawAsync();
             await dungeonsDrawerer.DrawAsync();
+            await powerCoreMarkersDrawerer.DrawAsync();
             await playersDrawerer.DrawAsync();
             RadarSmoothing.EndFrame();
 
             await overlaySettings.EndDraw();
+
+            await powerCoreAlertDrawerer.DrawAsync(); // screen pixels, over the radar
         }
     }
 }

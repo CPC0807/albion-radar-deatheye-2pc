@@ -88,6 +88,8 @@ namespace VRise.Settings
         public object[] FishNodes { get; set; }
         public object[] HiddenTreasures { get; set; }
         public bool ShowLootBags { get; set; }
+        // Chime and radar banner when a power core appears (Roads of Avalon). On unless turned off.
+        public bool PowerCoreAlert { get; set; } = true;
         public object[] EventMobs { get; set; }
         public object[] CorruptedMobs { get; set; }
         public object[] CorruptedTraps { get; set; }

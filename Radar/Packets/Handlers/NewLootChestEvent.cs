@@ -24,6 +24,7 @@ namespace VRise.Radar.Packets.Handlers
                     && parameters.TryGetValue(4, out object mistName) && mistName is string s && s.Length > 0)
                     Name = s;
                 EnchLvl = 0;
+                Values = EventValueDump.Format(parameters);
             }
             catch (Exception ex)
             {
@@ -36,5 +37,8 @@ namespace VRise.Radar.Packets.Handlers
         public Vector2 Position { get; }
         public string Name { get; }
         public int EnchLvl { get; }
+
+        /// <summary>Diagnostic: parameter values for parse_errors.log (looking for an "already opened" flag).</summary>
+        public string Values { get; }
     }
 }

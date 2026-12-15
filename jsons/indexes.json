@@ -31,5 +31,14 @@
 	"FishingFinished": 357,
 	"HealthUpdates": 7,
 	"NewLoot": 98,
-	"LootChestOpened": 394
+	"LootChestOpened": 394,
+	"UpdateLootChest": 393,
+	"LocalTreasuresUpdate": 284,
+	"LootChestSpawnpointsUpdate": 285,
+	"NewPowerCrystalObject": 486,
+	"MinimapCrystalPositionMarker": 487,
+	"CarryPowerCrystalUpdate": 488,
+	"PickupPowerCrystalStart": 489,
+	"PickupPowerCrystalCancel": 490,
+	"PickupPowerCrystalFinished": 491
 }

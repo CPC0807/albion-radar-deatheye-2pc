@@ -18,9 +18,13 @@ namespace VRise.Radar.Packets.Handlers
                 if (value > 0 && value <= int.MaxValue)
                     Id = (int)value;
             }
+            Values = EventValueDump.Format(parameters);
         }
 
         /// <summary>Chest object id, 0 when missing or out of range.</summary>
         public int Id { get; }
+
+        /// <summary>Diagnostic: parameter values for parse_errors.log.</summary>
+        public string Values { get; }
     }
 }

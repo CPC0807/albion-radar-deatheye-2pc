@@ -35,5 +35,14 @@
         public int HealthUpdates { get; set; }
         public int NewLoot { get; set; }
         public int LootChestOpened { get; set; }
+        public int UpdateLootChest { get; set; }
+        public int LocalTreasuresUpdate { get; set; }
+        public int LootChestSpawnpointsUpdate { get; set; }
+        public int NewPowerCrystalObject { get; set; }
+        public int MinimapCrystalPositionMarker { get; set; }
+        public int CarryPowerCrystalUpdate { get; set; }
+        public int PickupPowerCrystalStart { get; set; }
+        public int PickupPowerCrystalCancel { get; set; }
+        public int PickupPowerCrystalFinished { get; set; }
     }
 }
